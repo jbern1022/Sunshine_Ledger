@@ -106,3 +106,50 @@ def test_admin_readout_lists_daily_rows(client, db_session, enabled, monkeypatch
     assert body["rows"] == [
         {"day": dt.datetime.now(dt.timezone.utc).date().isoformat(), "event": "bill_read", "page_kind": "bill", "count": 1}
     ]
+
+
+def _seed(db, day, event, kind, count):
+    db.add(UsageCount(day=day, event=event, page_kind=kind, count=count))
+    db.commit()
+
+
+def test_weekly_is_404_when_counts_are_off(client):
+    assert client.get("/usage/weekly").status_code == 404
+
+
+def test_weekly_is_public_and_sums_monday_weeks(client, db_session, enabled):
+    monday = dt.date(2026, 11, 23)  # a Monday, a finished week
+    _seed(db_session, monday, "page_view", "bill", 10)
+    _seed(db_session, monday + dt.timedelta(days=3), "page_view", "home", 5)
+    _seed(db_session, monday + dt.timedelta(days=6), "bill_read", "bill", 8)
+    _seed(db_session, monday + dt.timedelta(days=6), "source_click", "bill", 2)
+    resp = client.get("/usage/weekly")  # no auth
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["counting_since"] == "2026-11-23"
+    (wk,) = body["weeks"]
+    assert wk["week_start"] == "2026-11-23" and wk["week_end"] == "2026-11-29"
+    assert wk["complete"] is True
+    assert (wk["page_views"], wk["bill_reads"], wk["source_clicks"]) == (15, 8, 2)
+    assert wk["page_views_by_kind"] == {"bill": 10, "home": 5}
+    assert wk["source_clicks_per_100_bill_reads"] == 25.0
+
+
+def test_weekly_marks_the_current_week_partial_and_handles_no_reads(client, db_session, enabled):
+    _seed(db_session, dt.datetime.now(dt.timezone.utc).date(), "page_view", "home", 1)
+    wk = client.get("/usage/weekly").json()["weeks"][0]
+    assert wk["complete"] is False
+    assert wk["source_clicks_per_100_bill_reads"] is None
+
+
+def test_weekly_with_no_rows_is_empty(client, enabled):
+    assert client.get("/usage/weekly").json() == {"counting_since": None, "weeks": []}
+
+
+def test_weekly_exposes_only_totals(client, db_session, enabled):
+    _seed(db_session, dt.date(2026, 11, 23), "page_view", "bill", 1)
+    wk = client.get("/usage/weekly").json()["weeks"][0]
+    assert set(wk) == {
+        "week_start", "week_end", "complete", "page_views", "bill_reads", "source_clicks",
+        "page_views_by_kind", "source_clicks_per_100_bill_reads",
+    }

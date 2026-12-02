@@ -9,6 +9,7 @@ import type {
   PersonDetail,
   PersonListResponse,
   SourceStatus,
+  UsageWeekly,
   FiledText,
   SessionCount,
   StatusCount,
@@ -136,6 +137,14 @@ export async function fetchFiledText(entityId: string): Promise<FiledText> {
 export async function fetchSourceStatus(): Promise<SourceStatus[]> {
   const res = await fetch(`${API_URL}/sources/status`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Failed to fetch source status: ${res.status}`);
+  return res.json();
+}
+
+/** Public weekly activity totals; null when the counts are switched off (404). */
+export async function fetchUsageWeekly(): Promise<UsageWeekly | null> {
+  const res = await fetch(`${API_URL}/usage/weekly`, { cache: "no-store" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Failed to fetch usage totals: ${res.status}`);
   return res.json();
 }
 

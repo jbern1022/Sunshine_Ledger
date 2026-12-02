@@ -501,6 +501,25 @@ export interface SourceStatus {
   bills_with_text: number | null;
 }
 
+/** One Monday-start week of activity totals (GET /usage/weekly). */
+export interface UsageWeek {
+  week_start: string;
+  week_end: string;
+  /** False while the week is still filling in. */
+  complete: boolean;
+  page_views: number;
+  bill_reads: number;
+  source_clicks: number;
+  page_views_by_kind: Record<string, number>;
+  /** null when the week has no bill reads. */
+  source_clicks_per_100_bill_reads: number | null;
+}
+
+export interface UsageWeekly {
+  counting_since: string | null;
+  weeks: UsageWeek[];
+}
+
 /** A date that applies to particular provisions, not the whole act. */
 export interface ProvisionDate {
   kind: "retroactive" | "tax_roll" | "expires" | "takes_effect" | "deadline" | string;

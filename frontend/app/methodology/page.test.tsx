@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import MethodologyPage from "./page";
+import { vi } from "vitest";
+
+vi.mock("@/lib/api", () => ({ fetchSourceStatus: vi.fn().mockResolvedValue([]), fetchUsageWeekly: vi.fn().mockResolvedValue(null) }));
 
 describe("MethodologyPage", () => {
   it("explains the three layers and the review labels", () => {
@@ -26,5 +29,11 @@ describe("MethodologyPage", () => {
     expect(screen.getByLabelText("Evidence signing public key").textContent).toMatch(/^-----BEGIN PUBLIC KEY-----/);
     expect(screen.getByText(/openssl dgst -sha256 -verify/)).toBeInTheDocument();
     expect(screen.getByText(/available on request/)).toBeInTheDocument();
+  });
+
+  it("states what the usage totals are and are not", () => {
+    render(<MethodologyPage />);
+    expect(screen.getByRole("heading", { name: "How much the site is used" })).toBeInTheDocument();
+    expect(screen.getByText(/there are no visitor or return-visit numbers, and none are estimated/)).toBeInTheDocument();
   });
 });

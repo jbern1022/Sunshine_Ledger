@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import CoverageSummary from "@/components/CoverageSummary";
 import DataSourcesList from "@/components/DataSourcesList";
+import UsageWeekly from "@/components/UsageWeekly";
 import { SECURITY_POLICY_URL } from "@/lib/links";
 
 export const metadata: Metadata = {
@@ -186,6 +187,19 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzuWf6oe3insn5GCuK1taJU0zcG9A
 ZwVx+tr8jgyS7fyPdJvpKGA2B2ocW6rzvlweoq104YptbdKvFRgouRhSXw==
 -----END PUBLIC KEY-----`}</pre>
         <pre className="mt-2 overflow-x-auto rounded-md bg-slate-50 p-2 text-xs text-slate-800">{"openssl dgst -sha256 -verify evidence-signing-public-key.pem -signature 2026-11-27.json.sig 2026-11-27.json"}</pre>
+      </section>
+
+      <section id="usage" className="mt-6 scroll-mt-4">
+        <h2 className="text-base font-semibold text-ledger-900">How much the site is used</h2>
+        <p className="mt-2 text-sm text-slate-700">
+          The site keeps daily totals of three things: pages viewed, bill pages read for at least
+          15 seconds, and clicks through to official sources. Nothing identifies a reader, so there
+          are no visitor or return-visit numbers, and none are estimated. Crawlers and scripts are
+          filtered out, but a browser that hides its automation would be counted, so treat these as
+          a floor for activity by real browsers, not an audited audience. Cloudflare&apos;s request
+          counts include bots and are never added to these totals.
+        </p>
+        <UsageWeekly />
       </section>
 
       <section className="mt-6">
