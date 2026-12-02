@@ -1,0 +1,207 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Sunshine Ledger public status page: a Lambda that builds status.json and index.html every 15 minutes from
+  the uptime metric, alarm history and the site's freshness endpoints; a private S3 bucket; and a CloudFront
+  distribution that is the only reader. It lives outside the home network so it stays up when the site is
+  down. Package first: aws cloudformation package (Lambda code is local).
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    why: Show funders and readers the site's uptime and data freshness from a place that does not depend on the home server.
+    must:
+      - The bucket stays private; only this CloudFront distribution may read it (OAC, scoped by aws:SourceArn).
+      - The Lambda is scheduled only and never publicly invocable; account concurrency is 10, shared with the failover Lambda.
+      - The Lambda may write only status.json and index.html, and may read only the uptime metric and the api-down alarm history.
+      - Bucket name uses the account-regional namespace and must end in -an.
+      - CloudFront is global but its control-plane calls are allowed in us-east-2 for this project.
+
+Parameters:
+  AlarmName:
+    Type: String
+    Default: sunshine-ledger-api-down
+    Description: Alarm whose history the page shows.
+
+Resources:
+  StatusBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketNamespace: account-regional
+      BucketName: !Sub "sunshine-ledger-status-${AWS::AccountId}-${AWS::Region}-an"
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: true
+            BlockedEncryptionTypes:
+              EncryptionType:
+                - SSE-C
+            ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: old-versions-7d
+            Status: Enabled
+            Prefix: ""
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+
+  StatusBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StatusBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: CloudFrontReadsStatusFiles
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: "s3:GetObject"
+            Resource: !Sub "${StatusBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                "AWS:SourceArn": !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${StatusDistribution}"
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt StatusBucket.Arn
+              - !Sub "${StatusBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  StatusOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: sunshine-ledger-status-oac
+        Description: Status bucket read for CloudFront
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  StatusDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: Sunshine Ledger public status page (independent of the home origin)
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: status-s3
+            DomainName: !GetAtt StatusBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt StatusOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: status-s3
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+          CachedMethods:
+            - GET
+            - HEAD
+          Compress: true
+          # Managed policies: CachingOptimized and SimpleCORS. The files say max-age 60.
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: 60669652-455b-4ae9-85a4-c4c02393f86c
+
+  StatusPublisherRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: sunshine-ledger-status-publisher-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "aws:SourceAccount": !Ref "AWS::AccountId"
+      Policies:
+        - PolicyName: status-publisher
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadUptimeMetric
+                Effect: Allow
+                Action: "cloudwatch:GetMetricData"
+                Resource: "*"
+              - Sid: ReadAlarmHistory
+                Effect: Allow
+                Action: "cloudwatch:DescribeAlarmHistory"
+                Resource: !Sub "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AlarmName}"
+              - Sid: PublishStatusFiles
+                Effect: Allow
+                Action: "s3:PutObject"
+                Resource:
+                  - !Sub "${StatusBucket.Arn}/status.json"
+                  - !Sub "${StatusBucket.Arn}/index.html"
+              - Sid: OwnLogs
+                Effect: Allow
+                Action:
+                  - "logs:CreateLogStream"
+                  - "logs:PutLogEvents"
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/sunshine-ledger-status-publisher:*"
+
+  StatusPublisherFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: sunshine-ledger-status-publisher
+      Description: "Publishes the public status page (status.json + index.html) every 15 min. Source: infra/aws/status"
+      Runtime: python3.12
+      Handler: lambda_function.handler
+      Architectures:
+        - arm64
+      MemorySize: 256
+      Timeout: 60
+      Role: !GetAtt StatusPublisherRole.Arn
+      Code: ../status/
+      Environment:
+        Variables:
+          STATUS_BUCKET: !Ref StatusBucket
+
+  StatusPublisherRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: sunshine-ledger-status-publisher-every-15-min
+      Description: Runs sunshine-ledger-status-publisher
+      State: ENABLED
+      ScheduleExpression: rate(15 minutes)
+      Targets:
+        - Id: publisher
+          Arn: !GetAtt StatusPublisherFunction.Arn
+
+  StatusPublisherRulePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref StatusPublisherFunction
+      Action: "lambda:InvokeFunction"
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt StatusPublisherRule.Arn
+
+Outputs:
+  StatusDistributionDomainName:
+    Value: !GetAtt StatusDistribution.DomainName
+  StatusBucketName:
+    Value: !Ref StatusBucket

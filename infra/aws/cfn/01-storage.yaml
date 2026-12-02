@@ -1,0 +1,264 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Sunshine Ledger storage: nightly database backups, the Object Lock evidence vault (promise snapshots
+  and signed fingerprint manifests) and the CloudTrail audit-log bucket. Matches the live account as of
+  2026-12-01 (docs/AWS_INVENTORY.md).
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    why: >-
+      Keep the data that proves Sunshine Ledger's claims (backups, preserved source evidence, audit trail)
+      in private, encrypted, versioned buckets that survive a stack delete.
+    must:
+      - Every bucket stays private (all four public-access blocks) and refuses non-TLS requests.
+      - The evidence vault keeps Object Lock GOVERNANCE with a 365-day default; Object Lock cannot be turned off once enabled.
+      - All three buckets are Retain on delete and replace so a mistaken stack change cannot destroy the data.
+      - Bucket names are fixed because deploy scripts and IAM policies in other stacks refer to them.
+
+Parameters:
+  BackupRetentionDays:
+    Type: Number
+    Default: 30
+    MinValue: 7
+    Description: Days a nightly backup is kept (current version).
+  EvidenceRetentionDays:
+    Type: Number
+    Default: 365
+    MinValue: 1
+    Description: Default Object Lock retention for the evidence vault (GOVERNANCE mode).
+  AuditLogRetentionDays:
+    Type: Number
+    Default: 365
+    MinValue: 90
+    Description: Days CloudTrail log files are kept.
+  AuditTrailName:
+    Type: String
+    Default: sunshine-ledger-audit
+    Description: Name of the CloudTrail trail that writes to the audit bucket (created in the security stack).
+
+Resources:
+  BackupsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Nightly pg_dump from the docker host (03:00); the restore source for the standby and for disaster recovery.
+        must:
+          - Dumps are about 200 MB each; keep the 30-day expiry so storage cost stays small.
+          - The host writes with IAM user sunshine-ledger-backup-writer (PutObject on backups/* only).
+    Properties:
+      BucketName: !Sub "sunshine-ledger-backups-${AWS::AccountId}"
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: true
+            BlockedEncryptionTypes:
+              EncryptionType:
+                - SSE-C
+            ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-backups-30d
+            Status: Enabled
+            Prefix: backups/
+            ExpirationInDays: !Ref BackupRetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+          - Id: cleanup-delete-markers
+            Status: Enabled
+            ExpiredObjectDeleteMarker: true
+
+  BackupsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyNonTLS
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt BackupsBucket.Arn
+              - !Sub "${BackupsBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  EvidenceVaultBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: >-
+          Preserves promise snapshots (snapshots/) and the signed nightly fingerprint manifests (manifests/YYYY/)
+          so a changed or removed source page can be shown, not just claimed.
+        must:
+          - Object Lock GOVERNANCE with a 365-day default; writers cannot delete or bypass retention.
+          - Account-regional bucket namespace; the name must end in -an.
+          - Writes are logged as CloudTrail data events (security stack).
+          - Takedown procedure is in docs/RUNBOOK.md "Evidence vault".
+        mutability: immutable
+    Properties:
+      BucketNamespace: account-regional
+      BucketName: !Sub "sunshine-ledger-evidence-${AWS::AccountId}-${AWS::Region}-an"
+      ObjectLockEnabled: true
+      ObjectLockConfiguration:
+        ObjectLockEnabled: Enabled
+        Rule:
+          DefaultRetention:
+            Mode: GOVERNANCE
+            Days: !Ref EvidenceRetentionDays
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: true
+            BlockedEncryptionTypes:
+              EncryptionType:
+                - SSE-C
+            ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+
+  EvidenceVaultBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref EvidenceVaultBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt EvidenceVaultBucket.Arn
+              - !Sub "${EvidenceVaultBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  AuditLogBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Destination for the sunshine-ledger-audit CloudTrail trail (management events and evidence-vault writes).
+        must:
+          - Only the CloudTrail service for the named trail may write, scoped by aws:SourceArn.
+          - Log files expire after 365 days.
+    Properties:
+      BucketName: !Sub "sunshine-ledger-cloudtrail-${AWS::AccountId}"
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: true
+            BlockedEncryptionTypes:
+              EncryptionType:
+                - SSE-C
+            ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-audit-logs-365d
+            Status: Enabled
+            Prefix: ""
+            ExpirationInDays: !Ref AuditLogRetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  AuditLogBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AuditLogBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AWSCloudTrailAclCheck
+            Effect: Allow
+            Principal:
+              Service: cloudtrail.amazonaws.com
+            Action: "s3:GetBucketAcl"
+            Resource: !GetAtt AuditLogBucket.Arn
+            Condition:
+              StringEquals:
+                "aws:SourceArn": !Sub "arn:${AWS::Partition}:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/${AuditTrailName}"
+          - Sid: AWSCloudTrailWrite
+            Effect: Allow
+            Principal:
+              Service: cloudtrail.amazonaws.com
+            Action: "s3:PutObject"
+            Resource: !Sub "${AuditLogBucket.Arn}/AWSLogs/${AWS::AccountId}/*"
+            Condition:
+              StringEquals:
+                "aws:SourceArn": !Sub "arn:${AWS::Partition}:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/${AuditTrailName}"
+                "s3:x-amz-acl": bucket-owner-full-control
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt AuditLogBucket.Arn
+              - !Sub "${AuditLogBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+Outputs:
+  BackupsBucketName:
+    Value: !Ref BackupsBucket
+    Export:
+      Name: !Sub "${AWS::StackName}-BackupsBucketName"
+  BackupsBucketArn:
+    Value: !GetAtt BackupsBucket.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-BackupsBucketArn"
+  EvidenceVaultBucketName:
+    Value: !Ref EvidenceVaultBucket
+    Export:
+      Name: !Sub "${AWS::StackName}-EvidenceVaultBucketName"
+  EvidenceVaultBucketArn:
+    Value: !GetAtt EvidenceVaultBucket.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-EvidenceVaultBucketArn"
+  AuditLogBucketName:
+    Value: !Ref AuditLogBucket
+    Export:
+      Name: !Sub "${AWS::StackName}-AuditLogBucketName"

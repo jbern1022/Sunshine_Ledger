@@ -1,0 +1,221 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Sunshine Ledger security and audit: the KMS key that signs the nightly evidence manifests, the CloudTrail
+  trail (management events plus evidence-vault writes), and the three least-privilege IAM users used from
+  outside AWS. Needs the storage stack (01-storage.yaml) deployed first. Access keys are NOT created here.
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    why: >-
+      Make the evidence claims checkable: manifests are signed with a key whose public half is published,
+      every change to the account and every write to the vault is logged, and outside writers can do
+      nothing beyond their one job.
+    must:
+      - The signing key is asymmetric ECC_NIST_P256 SIGN_VERIFY and cannot be rotated in place; its public key is published at docs/evidence-signing-public-key.pem and /methodology#evidence. Replacing it breaks verification of old manifests.
+      - IAM users get no read, delete or governance-bypass rights on the evidence vault.
+      - Access keys are created and rotated by hand (by 2027-02-23), never in a template, so no secret lands in CloudFormation.
+
+Parameters:
+  StorageStackName:
+    Type: String
+    Default: sunshine-ledger-storage
+    Description: Name of the stack created from 01-storage.yaml.
+  TrailName:
+    Type: String
+    Default: sunshine-ledger-audit
+  CognitoUserPoolId:
+    Type: String
+    Default: us-east-2_IDPul5NQZ
+    Description: Dev reader-accounts pool the backend key may look up and delete users in.
+  SesFromAddress:
+    Type: String
+    Default: omen-alerts@bernalfieldworks.com
+  SesIdentityDomain:
+    Type: String
+    Default: bernalfieldworks.com
+
+Resources:
+  EvidenceSigningKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Signs the nightly fingerprint manifests (ECDSA_SHA_256) so anyone can verify a manifest with the public key.
+        must:
+          - KeySpec and KeyUsage cannot change; a new key means a new public key and a break in the verification chain.
+        mutability: immutable
+    Properties:
+      Description: "Sunshine Ledger: signs the nightly evidence fingerprint manifests ($100 gate). Public key in docs/evidence-signing-public-key.pem."
+      KeySpec: ECC_NIST_P256
+      KeyUsage: SIGN_VERIFY
+      Enabled: true
+      MultiRegion: false
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: Enable IAM User Permissions
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+            Action: "kms:*"
+            Resource: "*"
+
+  EvidenceSigningKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: alias/sunshine-ledger-evidence-signing
+      TargetKeyId: !Ref EvidenceSigningKey
+
+  AuditTrail:
+    Type: AWS::CloudTrail::Trail
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Audit trail for the account and for every write to the evidence vault.
+        must:
+          - Multi-region with global service events and log file validation on.
+          - The data-event selector covers only writes to the vault, to keep cost at the free first copy plus a small data-event charge.
+    Properties:
+      TrailName: !Ref TrailName
+      S3BucketName:
+        Fn::ImportValue: !Sub "${StorageStackName}-AuditLogBucketName"
+      IsLogging: true
+      IsMultiRegionTrail: true
+      IncludeGlobalServiceEvents: true
+      EnableLogFileValidation: true
+      AdvancedEventSelectors:
+        - Name: Management events
+          FieldSelectors:
+            - Field: eventCategory
+              Equals:
+                - Management
+        - Name: Evidence vault writes
+          FieldSelectors:
+            - Field: eventCategory
+              Equals:
+                - Data
+            - Field: resources.ARN
+              StartsWith:
+                - Fn::Sub:
+                    - "${VaultArn}/"
+                    - VaultArn:
+                        Fn::ImportValue: !Sub "${StorageStackName}-EvidenceVaultBucketArn"
+            - Field: readOnly
+              Equals:
+                - "false"
+            - Field: resources.type
+              Equals:
+                - AWS::S3::Object
+
+  BackupWriterUser:
+    Type: AWS::IAM::User
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: The docker host's nightly writer for database dumps, evidence snapshots and signed manifests.
+        must:
+          - PutObject only; no read, delete or governance bypass anywhere.
+          - kms:Sign only with ECDSA_SHA_256 on the evidence signing key.
+          - Create the access key by hand and rotate by 2027-02-23.
+    Properties:
+      UserName: sunshine-ledger-backup-writer
+      Policies:
+        - PolicyName: put-backups-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: PutBackupsOnly
+                Effect: Allow
+                Action: "s3:PutObject"
+                Resource:
+                  Fn::Sub:
+                    - "${BackupsArn}/backups/*"
+                    - BackupsArn:
+                        Fn::ImportValue: !Sub "${StorageStackName}-BackupsBucketArn"
+        - PolicyName: evidence-vault
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteEvidenceOnly
+                Effect: Allow
+                Action: "s3:PutObject"
+                Resource:
+                  - Fn::Sub:
+                      - "${VaultArn}/snapshots/*"
+                      - VaultArn:
+                          Fn::ImportValue: !Sub "${StorageStackName}-EvidenceVaultBucketArn"
+                  - Fn::Sub:
+                      - "${VaultArn}/manifests/*"
+                      - VaultArn:
+                          Fn::ImportValue: !Sub "${StorageStackName}-EvidenceVaultBucketArn"
+              - Sid: ListSnapshotsForSync
+                Effect: Allow
+                Action: "s3:ListBucket"
+                Resource:
+                  Fn::ImportValue: !Sub "${StorageStackName}-EvidenceVaultBucketArn"
+                Condition:
+                  StringLike:
+                    "s3:prefix":
+                      - "snapshots/*"
+                      - "snapshots/"
+              - Sid: SignManifests
+                Effect: Allow
+                Action: "kms:Sign"
+                Resource: !GetAtt EvidenceSigningKey.Arn
+                Condition:
+                  StringEquals:
+                    "kms:SigningAlgorithm": ECDSA_SHA_256
+
+  CognitoBackendDevUser:
+    Type: AWS::IAM::User
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Lets the backend look up and delete reader accounts in the dev Cognito pool (account deletion and privacy requests).
+        must:
+          - AdminGetUser and AdminDeleteUser on the one pool only.
+          - Create the access key by hand and rotate by 2027-02-23.
+    Properties:
+      UserName: sunshine-ledger-cognito-backend-dev
+      Policies:
+        - PolicyName: cognito-admin-get-delete-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - "cognito-idp:AdminGetUser"
+                  - "cognito-idp:AdminDeleteUser"
+                Resource: !Sub "arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${CognitoUserPoolId}"
+
+  OmenAlertsSmtpUser:
+    Type: AWS::IAM::User
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: SMTP credentials for the Proxmox host's alert mail (port 25 is blocked there, so it relays through SES).
+        must:
+          - ses:SendRawEmail as the one from-address only.
+          - Create the SMTP credentials by hand and rotate by 2027-02-23.
+    Properties:
+      UserName: ses-smtp-omen-alerts
+      Policies:
+        - PolicyName: send-as-omen-alerts-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: "ses:SendRawEmail"
+                Resource: !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SesIdentityDomain}"
+                Condition:
+                  StringEquals:
+                    "ses:FromAddress": !Ref SesFromAddress
+
+Outputs:
+  EvidenceSigningKeyArn:
+    Value: !GetAtt EvidenceSigningKey.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-EvidenceSigningKeyArn"
+  AuditTrailArn:
+    Value: !GetAtt AuditTrail.TrailArn

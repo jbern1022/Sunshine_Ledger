@@ -1,0 +1,57 @@
+# Sunshine Ledger AWS templates (CloudFormation)
+
+Written 2026-12-01 from the live account (269314582841, us-east-2) and `docs/AWS_INVENTORY.md`, for the
+"$100 gate" criterion that the AWS setup exists as templates (Todoist `6j5J6RJFjMrXv2RG`). The resources were
+built by hand first, so these templates **describe what exists**. They have been checked with
+`aws cloudformation validate-template` only. **They have not been deployed or imported**, and have not been
+run through cfn-lint or cfn-guard.
+
+## Stacks, in deploy order
+
+| # | File | Contents | Needs |
+|---|---|---|---|
+| 1 | `01-storage.yaml` | Backups bucket, Object Lock evidence vault, CloudTrail log bucket | none |
+| 2 | `02-security-audit.yaml` | KMS evidence-signing key, CloudTrail trail, the three IAM users | 1 |
+| 3 | `03-monitoring.yaml` | SNS topics, Route 53 health check, uptime-bridge Lambda, schedule, alarms, AWS Health rule | none |
+| 4 | `04-standby.yaml` | Standby EC2 + roles, control Lambda, weekly refresh, budget-stop role | 1, 3 |
+| 5 | `05-status-page.yaml` | Status bucket, CloudFront, publisher Lambda and schedule | none |
+| 6 | `06-cost-guardrails.yaml` | Monthly budget + stop action, Cost Anomaly Detection | 4 |
+
+Stack names default to `sunshine-ledger-storage`, `-monitoring` and `-standby`; the dependent stacks take
+those names as parameters.
+
+## Package, validate, deploy
+
+Stacks 3, 4 and 5 point `Code:` at local source directories, so package them first:
+
+```bash
+export AWS_PROFILE=sunshine-ledger AWS_REGION=us-east-2
+aws cloudformation package --template-file 03-monitoring.yaml --s3-bucket <artifact bucket> --output-template-file /tmp/03.packaged.yaml
+```
+
+An artifact bucket is the only thing the templates do not create; use any private bucket (do not use the
+Object Lock evidence vault). Deploy with `--capabilities CAPABILITY_NAMED_IAM` (stacks 2, 3, 4, 5).
+
+## Important: these resources already exist
+
+Fixed physical names (buckets, roles, alarms, the trail, the standby's roles) mean a plain `create-stack`
+will fail with "already exists". Adopting the live resources into stacks is a **resource import**
+(`create-change-set --change-set-type IMPORT`, with `DeletionPolicy` set on every imported resource, which
+the stateful ones already have). Do that stack by stack, in the order above, and:
+
+* set the standby tag `automation=disabled` first (RUNBOOK incident 2026-11-26) and put it back after;
+* do not import the standby instance while it is running a failover;
+* never delete the evidence vault stack: the bucket is `Retain` and Object Lock cannot be turned off.
+
+The alternative that needs no import is deploying into a fresh test account to prove the templates build,
+which costs a few cents but also creates a second evidence vault. That choice is the owner's.
+
+## Not in these templates
+
+* Cognito dev pool `us-east-2_IDPul5NQZ`, SES identity `bernalfieldworks.com` (its DNS records are at Hostinger), SES configuration set and account settings.
+* SSM parameters `/sunshine-ledger/prod/env/*` (31 SecureStrings: values are secrets, set with `scripts/sync-env.sh ssm-push`) and `/sunshine-ledger/dev/cognito/*`.
+* IAM access keys and SMTP credentials (created and rotated by hand by 2027-02-23).
+* Per-project spend limits (set in AWS Settings by a project owner).
+* CloudWatch log groups, which Lambda creates on first run.
+* Runtime schedules named `sunshine-standby-*` that the control Lambda creates itself.
+* The old account 104402277727 (being retired).

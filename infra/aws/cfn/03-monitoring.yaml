@@ -1,0 +1,358 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Sunshine Ledger uptime and alerting: Route 53 health check on the API, the bridge Lambda that turns it
+  into a CloudWatch metric, the alarm that drives alerts and failover, the SES reputation alarms, the
+  AWS Health rule, and the SNS topics. Everything lives in us-east-2 because the project SCP blocks SNS
+  and CloudWatch alarms in us-east-1. Package first: aws cloudformation package (Lambda code is local).
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    why: >-
+      Know from outside the home network when the site is down, tell the owner by email, and start the
+      pilot-light standby; also catch SES reputation problems and AWS Health notices.
+    must:
+      - Alarm sunshine-ledger-api-down treats missing data as breaching, so a stopped bridge also alarms.
+      - The health check searches for "read_only":false so a standby answering counts as down for the home origin.
+      - Replacing the health check changes its id; the standby-control stack takes the id as a parameter and its role policy is scoped to that id, so update both together.
+      - Set tag automation=disabled on the standby before changing any monitoring piece (RUNBOOK incident 2026-11-26).
+      - Nothing here may be created in us-east-1 (SCP).
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Default: admin@bernalfieldworks.com
+    Description: Receives alarm, SES feedback and AWS Health emails. The subscription must be confirmed by hand.
+  ApiHostName:
+    Type: String
+    Default: sunshineledger-api.josephbernal.com
+  CheckName:
+    Type: String
+    Default: sunshine-ledger-api
+    Description: Value of the Check dimension on the SunshineLedger/Uptime Healthy metric; the alarm and the status page read it.
+  SesIdentityDomain:
+    Type: String
+    Default: bernalfieldworks.com
+
+Resources:
+  UptimeAlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: sunshine-ledger-uptime-alerts
+
+  UptimeAlertsTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref UptimeAlertsTopic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OwnerManageAndPublish
+            Effect: Allow
+            Principal:
+              AWS: "*"
+            Action:
+              - "SNS:GetTopicAttributes"
+              - "SNS:SetTopicAttributes"
+              - "SNS:AddPermission"
+              - "SNS:RemovePermission"
+              - "SNS:DeleteTopic"
+              - "SNS:Subscribe"
+              - "SNS:ListSubscriptionsByTopic"
+              - "SNS:Publish"
+            Resource: !Ref UptimeAlertsTopic
+            Condition:
+              StringEquals:
+                "AWS:SourceOwner": !Ref "AWS::AccountId"
+          - Sid: AllowAwsHealthRule
+            Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: "sns:Publish"
+            Resource: !Ref UptimeAlertsTopic
+            Condition:
+              ArnEquals:
+                "aws:SourceArn": !GetAtt AwsHealthRule.Arn
+
+  UptimeAlertsEmail:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref UptimeAlertsTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  SesFeedbackTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: sunshine-ledger-ses-feedback
+
+  SesFeedbackTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref SesFeedbackTopic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OwnerManage
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+            Action:
+              - "sns:GetTopicAttributes"
+              - "sns:SetTopicAttributes"
+              - "sns:Subscribe"
+              - "sns:ListSubscriptionsByTopic"
+              - "sns:DeleteTopic"
+              - "sns:Publish"
+            Resource: !Ref SesFeedbackTopic
+          - Sid: SesFeedbackOnly
+            Effect: Allow
+            Principal:
+              Service: ses.amazonaws.com
+            Action: "sns:Publish"
+            Resource: !Ref SesFeedbackTopic
+            Condition:
+              StringEquals:
+                "aws:SourceAccount": !Ref "AWS::AccountId"
+              ArnLike:
+                "aws:SourceArn": !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SesIdentityDomain}"
+          - Sid: TLSOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "sns:Publish"
+            Resource: !Ref SesFeedbackTopic
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  SesFeedbackEmail:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref SesFeedbackTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  ApiHealthCheck:
+    Type: AWS::Route53::HealthCheck
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Outside view of the home-hosted API; the only monitor that still works when the home internet is down.
+        must:
+          - Type HTTPS_STR_MATCH on /health searching for "read_only":false (home only).
+          - Route 53 health checks are global; about $2.75 a month (unverified, check the pricing page).
+    Properties:
+      HealthCheckConfig:
+        Type: HTTPS_STR_MATCH
+        Port: 443
+        ResourcePath: /health
+        FullyQualifiedDomainName: !Ref ApiHostName
+        SearchString: '"read_only":false'
+        RequestInterval: 30
+        FailureThreshold: 3
+        EnableSNI: true
+        MeasureLatency: false
+        Inverted: false
+        Disabled: false
+      HealthCheckTags:
+        - Key: Name
+          Value: sunshine-ledger-api
+
+  UptimeBridgeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: sunshine-ledger-uptime-bridge-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "aws:SourceAccount": !Ref "AWS::AccountId"
+      Policies:
+        - PolicyName: least-privilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: "route53:GetHealthCheckStatus"
+                Resource: !Sub "arn:${AWS::Partition}:route53:::healthcheck/${ApiHealthCheck}"
+              - Effect: Allow
+                Action: "cloudwatch:PutMetricData"
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "cloudwatch:namespace": SunshineLedger/Uptime
+              - Effect: Allow
+                Action:
+                  - "logs:CreateLogStream"
+                  - "logs:PutLogEvents"
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/sunshine-ledger-uptime-bridge:*"
+
+  UptimeBridgeFunction:
+    Type: AWS::Lambda::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Route 53 health status is not a CloudWatch metric in us-east-2; this copies it into SunshineLedger/Uptime so an alarm can watch it.
+        must:
+          - CHECK_NAME must stay sunshine-ledger-api; the alarm and the status page read that dimension value.
+          - Source is infra/aws/uptime-bridge/lambda_function.py.
+    Properties:
+      FunctionName: sunshine-ledger-uptime-bridge
+      Runtime: python3.13
+      Handler: lambda_function.lambda_handler
+      Architectures:
+        - arm64
+      MemorySize: 128
+      Timeout: 20
+      Role: !GetAtt UptimeBridgeRole.Arn
+      Code: ../uptime-bridge/
+      Environment:
+        Variables:
+          CHECK_NAME: !Ref CheckName
+          HEALTH_CHECK_ID: !Ref ApiHealthCheck
+
+  UptimeBridgeSchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: sunshine-ledger-uptime-bridge-scheduler-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "aws:SourceAccount": !Ref "AWS::AccountId"
+      Policies:
+        - PolicyName: invoke-bridge-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: "lambda:InvokeFunction"
+                Resource:
+                  - !GetAtt UptimeBridgeFunction.Arn
+                  - !Sub "${UptimeBridgeFunction.Arn}:*"
+
+  UptimeBridgeSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: sunshine-ledger-uptime-bridge-every-5-min
+      GroupName: default
+      ScheduleExpression: rate(5 minutes)
+      ScheduleExpressionTimezone: UTC
+      State: ENABLED
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !GetAtt UptimeBridgeFunction.Arn
+        RoleArn: !GetAtt UptimeBridgeSchedulerRole.Arn
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 240
+          MaximumRetryAttempts: 1
+
+  ApiDownAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Pages the owner and (through the topic) starts the standby when the API is unreachable from outside.
+        must:
+          - TreatMissingData breaching; a stopped bridge is also an outage.
+          - Two 5-minute periods, so a single blip does not start the standby.
+    Properties:
+      AlarmName: sunshine-ledger-api-down
+      AlarmDescription: !Sub "Sunshine Ledger API /health failing from outside (Route 53 check ${ApiHealthCheck}, bridged by Lambda sunshine-ledger-uptime-bridge). Missing data = bridge stopped, also alarms."
+      Namespace: SunshineLedger/Uptime
+      MetricName: Healthy
+      Dimensions:
+        - Name: Check
+          Value: !Ref CheckName
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      ActionsEnabled: true
+      AlarmActions:
+        - !Ref UptimeAlertsTopic
+      OKActions:
+        - !Ref UptimeAlertsTopic
+
+  SesBounceRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: sunshine-ledger-ses-bounce-rate
+      AlarmDescription: SES account bounce rate above 5% (AWS reviews at 5%, may pause at 10%)
+      Namespace: AWS/SES
+      MetricName: Reputation.BounceRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.05
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      ActionsEnabled: true
+      AlarmActions:
+        - !Ref UptimeAlertsTopic
+
+  SesComplaintRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: sunshine-ledger-ses-complaint-rate
+      AlarmDescription: SES account complaint rate above 0.1% (AWS reviews at 0.1%, may pause at 0.5%)
+      Namespace: AWS/SES
+      MetricName: Reputation.ComplaintRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.001
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      ActionsEnabled: true
+      AlarmActions:
+        - !Ref UptimeAlertsTopic
+
+  AwsHealthRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: sunshine-ledger-aws-health
+      Description: AWS Health events for this project -> uptime alerts topic (email).
+      State: ENABLED
+      EventPattern:
+        source:
+          - aws.health
+      Targets:
+        - Id: email-via-uptime-topic
+          Arn: !Ref UptimeAlertsTopic
+          InputTransformer:
+            InputPathsMap:
+              desc: "$.detail.eventDescription[0].latestDescription"
+              region: "$.region"
+              status: "$.detail.statusCode"
+              svc: "$.detail.service"
+              type: "$.detail.eventTypeCode"
+            InputTemplate: '"AWS Health (Sunshine Ledger project): <svc> <type>, status <status>, region <region>. <desc>"'
+
+Outputs:
+  UptimeAlertsTopicArn:
+    Value: !Ref UptimeAlertsTopic
+    Export:
+      Name: !Sub "${AWS::StackName}-UptimeAlertsTopicArn"
+  ApiDownAlarmName:
+    Value: !Ref ApiDownAlarm
+    Export:
+      Name: !Sub "${AWS::StackName}-ApiDownAlarmName"
+  ApiHealthCheckId:
+    Value: !Ref ApiHealthCheck
+    Export:
+      Name: !Sub "${AWS::StackName}-ApiHealthCheckId"

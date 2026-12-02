@@ -1,0 +1,401 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Sunshine Ledger pilot-light failover: the stopped standby EC2 instance and its roles, the control Lambda
+  that starts and stops it when the uptime alarm fires, the weekly refresh schedule, and the role the budget
+  stop action uses. Needs 01-storage.yaml and 03-monitoring.yaml deployed first. Package first: aws
+  cloudformation package (Lambda code is local).
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    why: >-
+      Keep the public site readable (read-only mode) when the home server or home internet is down, at about
+      the cost of a stopped instance's disk, and stop paying for it again when home recovers.
+    must:
+      - The instance has no inbound security-group rules, no SSH key and requires IMDSv2; access is Session Manager only.
+      - The control role may start and stop only instances tagged role=standby and project=sunshine-ledger, and retag only standby-mode.
+      - Termination protection stays on; the instance is stopped, not terminated, between failovers.
+      - Set tag automation=disabled before changing any monitoring piece, or a change can start the instance by accident (RUNBOOK incident 2026-11-26).
+      - Account Lambda concurrency is 10, shared with the status publisher; do not add reserved concurrency here.
+
+Parameters:
+  StorageStackName:
+    Type: String
+    Default: sunshine-ledger-storage
+  MonitoringStackName:
+    Type: String
+    Default: sunshine-ledger-monitoring
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC for the standby's security group (the account's default VPC is fine).
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Subnet for the standby; it needs outbound internet for the tunnel, SSM and S3.
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: Canonical Ubuntu 24.04 amd64, resolved when the stack is created or updated.
+  InstanceType:
+    Type: String
+    Default: t3a.medium
+    AllowedValues:
+      - t3a.medium
+      - t3a.large
+  StandbyGitRef:
+    Type: String
+    Default: main
+    Description: Git ref the first boot checks out of the public GitHub mirror.
+  FailbackDelayMinutes:
+    Type: Number
+    Default: 10
+    MinValue: 1
+  ProdSettingsPrefix:
+    Type: String
+    Default: /sunshine-ledger/prod/env
+    Description: SSM Parameter Store path the standby reads its settings from.
+
+Resources:
+  StandbySecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: sunshine-ledger-standby-sg
+      GroupDescription: "Sunshine standby: no inbound; outbound only (tunnel, SSM, S3)"
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - Description: Outbound to the Cloudflare tunnel, SSM, S3 and package mirrors
+          IpProtocol: "-1"
+          CidrIp: 0.0.0.0/0
+
+  StandbyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: sunshine-ledger-standby
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "aws:SourceAccount": !Ref "AWS::AccountId"
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+      Policies:
+        - PolicyName: standby-least-privilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadBackups
+                Effect: Allow
+                Action: "s3:GetObject"
+                Resource:
+                  Fn::Sub:
+                    - "${BackupsArn}/backups/*"
+                    - BackupsArn:
+                        Fn::ImportValue: !Sub "${StorageStackName}-BackupsBucketArn"
+              - Sid: ListBackups
+                Effect: Allow
+                Action: "s3:ListBucket"
+                Resource:
+                  Fn::ImportValue: !Sub "${StorageStackName}-BackupsBucketArn"
+                Condition:
+                  StringLike:
+                    "s3:prefix":
+                      - "backups/"
+                      - "backups/*"
+              - Sid: ReadProdSettings
+                Effect: Allow
+                Action:
+                  - "ssm:GetParametersByPath"
+                  - "ssm:GetParameters"
+                  - "ssm:GetParameter"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ProdSettingsPrefix}"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ProdSettingsPrefix}/*"
+              - Sid: Notify
+                Effect: Allow
+                Action: "sns:Publish"
+                Resource:
+                  Fn::ImportValue: !Sub "${MonitoringStackName}-UptimeAlertsTopicArn"
+
+  StandbyInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: sunshine-ledger-standby
+      Roles:
+        - !Ref StandbyRole
+
+  StandbyInstance:
+    Type: AWS::EC2::Instance
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: The pilot-light standby. Created once, then only started and stopped by the control Lambda.
+        must:
+          - Created stopped in practice: after the first boot finishes, stop it. A running standby costs about $0.04 an hour.
+          - Only the first boot runs UserData; later starts run sunshine-standby.service (scripts/standby).
+          - Changing ImageId or UserData replaces the instance; do that only on purpose and with automation=disabled.
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds:
+        - !Ref StandbySecurityGroup
+      IamInstanceProfile: !Ref StandbyInstanceProfile
+      DisableApiTermination: true
+      Monitoring: false
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+        InstanceMetadataTags: enabled
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeSize: 30
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # First boot only (cloud-init). Later starts run sunshine-standby.service.
+          set -euxo pipefail
+          apt-get update -q && apt-get install -yq git
+          git clone --branch ${StandbyGitRef} https://github.com/jbern1022/Sunshine_Ledger.git /opt/sunshine-ledger
+          /opt/sunshine-ledger/scripts/standby/install.sh
+          systemctl start --no-block sunshine-standby.service
+          true
+      Tags:
+        - Key: Name
+          Value: sunshine-ledger-standby
+        - Key: project
+          Value: sunshine-ledger
+        - Key: role
+          Value: standby
+        - Key: standby-git-ref
+          Value: !Ref StandbyGitRef
+        - Key: standby-mode
+          Value: refresh
+
+  StandbyControlRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: sunshine-ledger-standby-control
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "aws:SourceAccount": !Ref "AWS::AccountId"
+      Policies:
+        - PolicyName: control
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Find
+                Effect: Allow
+                Action: "ec2:DescribeInstances"
+                Resource: "*"
+              - Sid: StartStopStandbyOnly
+                Effect: Allow
+                Action:
+                  - "ec2:StartInstances"
+                  - "ec2:StopInstances"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/role": standby
+                    "aws:ResourceTag/project": sunshine-ledger
+              - Sid: RetagModeOnly
+                Effect: Allow
+                Action: "ec2:CreateTags"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/role": standby
+                  ForAllValues:StringEquals:
+                    "aws:TagKeys":
+                      - standby-mode
+              - Sid: ReadAlarm
+                Effect: Allow
+                Action: "cloudwatch:DescribeAlarms"
+                Resource: "*"
+              - Sid: Email
+                Effect: Allow
+                Action: "sns:Publish"
+                Resource:
+                  Fn::ImportValue: !Sub "${MonitoringStackName}-UptimeAlertsTopicArn"
+              - Sid: DelayedChecks
+                Effect: Allow
+                Action: "scheduler:CreateSchedule"
+                Resource: !Sub "arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/sunshine-standby-*"
+              - Sid: PassSchedulerRole
+                Effect: Allow
+                Action: "iam:PassRole"
+                Resource: !GetAtt StandbySchedulerRole.Arn
+              - Sid: Logs
+                Effect: Allow
+                Action:
+                  - "logs:CreateLogStream"
+                  - "logs:PutLogEvents"
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/sunshine-ledger-standby-control:*"
+              - Sid: ConfirmOutage
+                Effect: Allow
+                Action: "route53:GetHealthCheckStatus"
+                Resource: !Sub
+                  - "arn:${AWS::Partition}:route53:::healthcheck/${CheckId}"
+                  - CheckId:
+                      Fn::ImportValue: !Sub "${MonitoringStackName}-ApiHealthCheckId"
+
+  StandbySchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: sunshine-ledger-standby-scheduler
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "aws:SourceAccount": !Ref "AWS::AccountId"
+      Policies:
+        - PolicyName: invoke-control
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: "lambda:InvokeFunction"
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:sunshine-ledger-standby-control"
+
+  StandbyControlFunction:
+    Type: AWS::Lambda::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Starts the standby on the uptime alarm, stops it after home has been healthy for the failback delay, and refreshes it weekly.
+        must:
+          - Source is scripts/standby/control_lambda.py; packaging that directory also bundles the boot scripts, which are harmless but unneeded.
+          - Environment values must match the alarm, topic, scheduler role and health check; they are all wired from the other stacks.
+    Properties:
+      FunctionName: sunshine-ledger-standby-control
+      Runtime: python3.12
+      Handler: control_lambda.handler
+      Architectures:
+        - x86_64
+      MemorySize: 128
+      Timeout: 30
+      Role: !GetAtt StandbyControlRole.Arn
+      Code: ../../../scripts/standby/
+      Environment:
+        Variables:
+          ALARM_NAME:
+            Fn::ImportValue: !Sub "${MonitoringStackName}-ApiDownAlarmName"
+          TOPIC_ARN:
+            Fn::ImportValue: !Sub "${MonitoringStackName}-UptimeAlertsTopicArn"
+          SCHEDULER_ROLE_ARN: !GetAtt StandbySchedulerRole.Arn
+          FUNCTION_ARN: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:sunshine-ledger-standby-control"
+          FAILBACK_DELAY_MINUTES: !Ref FailbackDelayMinutes
+          HEALTH_CHECK_ID:
+            Fn::ImportValue: !Sub "${MonitoringStackName}-ApiHealthCheckId"
+
+  AlertsInvokeControlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref StandbyControlFunction
+      Action: "lambda:InvokeFunction"
+      Principal: sns.amazonaws.com
+      SourceAccount: !Ref "AWS::AccountId"
+      SourceArn:
+        Fn::ImportValue: !Sub "${MonitoringStackName}-UptimeAlertsTopicArn"
+
+  AlertsToControlSubscription:
+    Type: AWS::SNS::Subscription
+    DependsOn: AlertsInvokeControlPermission
+    Properties:
+      TopicArn:
+        Fn::ImportValue: !Sub "${MonitoringStackName}-UptimeAlertsTopicArn"
+      Protocol: lambda
+      Endpoint: !GetAtt StandbyControlFunction.Arn
+
+  WeeklyRefreshSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: sunshine-standby-weekly-refresh
+      GroupName: default
+      ScheduleExpression: cron(0 10 ? * SUN *)
+      ScheduleExpressionTimezone: America/New_York
+      State: ENABLED
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !GetAtt StandbyControlFunction.Arn
+        RoleArn: !GetAtt StandbySchedulerRole.Arn
+        Input: '{"action":"refresh"}'
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 86400
+          MaximumRetryAttempts: 185
+
+  BudgetStopStandbyRole:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Lets a budget action stop the standby (through SSM Automation) if spend passes its limit.
+        must:
+          - May stop only the one standby instance, and only when called through Systems Manager.
+    Properties:
+      RoleName: sunshine-ledger-budget-stop-standby
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: budgets.amazonaws.com
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "aws:SourceAccount": !Ref "AWS::AccountId"
+      Policies:
+        - PolicyName: stop-standby-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: StopOnlyTheStandbyViaSSM
+                Effect: Allow
+                Action: "ec2:StopInstances"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${StandbyInstance}"
+                Condition:
+                  ForAnyValue:StringEquals:
+                    "aws:CalledVia":
+                      - ssm.amazonaws.com
+              - Sid: DescribeForTheAutomation
+                Effect: Allow
+                Action: "ec2:DescribeInstanceStatus"
+                Resource: "*"
+              - Sid: RunAwsStopDocument
+                Effect: Allow
+                Action: "ssm:StartAutomationExecution"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-StopEC2Instance"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-definition/AWS-StopEC2Instance:*"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-execution/*"
+
+Outputs:
+  StandbyInstanceId:
+    Value: !Ref StandbyInstance
+    Export:
+      Name: !Sub "${AWS::StackName}-StandbyInstanceId"
+  BudgetStopStandbyRoleArn:
+    Value: !GetAtt BudgetStopStandbyRole.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-BudgetStopStandbyRoleArn"
