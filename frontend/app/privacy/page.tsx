@@ -54,8 +54,15 @@ export default function PrivacyPage() {
       <p className="mt-1 text-sm leading-relaxed text-slate-700">
         The site stores two things in your browser: the cookie above, and, only if you use
         the optional &quot;may I be impacted?&quot; check on a bill page, your answers to its
-        questions. It doesn&apos;t load any analytics or tracking scripts, and doesn&apos;t
-        count or profile visitors.
+        questions.
+      </p>
+      <p className="mt-2 text-sm leading-relaxed text-slate-700">
+        The site keeps daily totals of three things: pages viewed (by type, such as &quot;a
+        bill page&quot;), bill pages read for at least 15 seconds, and clicks through to
+        official sources. These totals are counted by the site itself, with no cookie, no
+        identifier and no record of which bill, person or place was viewed. Your IP address is
+        used only to limit abusive request rates and is not stored. No analytics or tracking
+        script from anyone else is loaded.
       </p>
 
       <h3 className="mt-4 font-semibold text-slate-800">The &quot;may I be impacted?&quot; check</h3>
