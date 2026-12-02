@@ -218,4 +218,4 @@ Outputs:
     Export:
       Name: !Sub "${AWS::StackName}-EvidenceSigningKeyArn"
   AuditTrailArn:
-    Value: !GetAtt AuditTrail.TrailArn
+    Value: !GetAtt AuditTrail.Arn

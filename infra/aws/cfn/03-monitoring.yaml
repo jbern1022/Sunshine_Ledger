@@ -155,7 +155,6 @@ Resources:
         EnableSNI: true
         MeasureLatency: false
         Inverted: false
-        Disabled: false
       HealthCheckTags:
         - Key: Name
           Value: sunshine-ledger-api
