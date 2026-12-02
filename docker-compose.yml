@@ -44,6 +44,8 @@ services:
     restart: unless-stopped
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8010}
+      # Daily activity totals (docs/USAGE_COUNTS_DESIGN.md): build-time switch, off unless set to "true".
+      NEXT_PUBLIC_USAGE_COUNTS_ENABLED: ${NEXT_PUBLIC_USAGE_COUNTS_ENABLED:-false}
       # Server-side rendering talks to the API directly over the compose
       # network. Using the public hostname would send each server render out
       # through the tunnel and back in for no reason.
