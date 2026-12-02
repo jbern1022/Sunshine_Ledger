@@ -72,6 +72,55 @@ def record(request: Request, body: UsageEvent, db: Session = Depends(get_db)) ->
     return Response(status_code=204)
 
 
+def _monday(day: dt.date) -> dt.date:
+    return day - dt.timedelta(days=day.weekday())
+
+
+@router.get("/weekly")
+def weekly(db: Session = Depends(get_db)) -> dict:
+    """Public weekly totals (Monday-start weeks, UTC) for /methodology and the grant dossier.
+
+    Only what the daily table holds: page views, 15-second bill reads and source clicks, with the
+    ratio that says whether readers verify. No visitor or return-visit numbers exist to publish.
+    Off together with the counts: 404 until switched on, so the page never shows a zeroed table.
+    """
+    if not settings.usage_counts_enabled:
+        raise HTTPException(status_code=404)
+    rows = db.execute(select(UsageCount)).scalars().all()
+    today = dt.datetime.now(dt.timezone.utc).date()
+    weeks: dict[dt.date, dict] = {}
+    for r in rows:
+        wk = weeks.setdefault(
+            _monday(r.day),
+            {"page_views": 0, "bill_reads": 0, "source_clicks": 0, "page_views_by_kind": {}},
+        )
+        if r.event == "page_view":
+            wk["page_views"] += r.count
+            wk["page_views_by_kind"][r.page_kind] = wk["page_views_by_kind"].get(r.page_kind, 0) + r.count
+        elif r.event == "bill_read":
+            wk["bill_reads"] += r.count
+        elif r.event == "source_click":
+            wk["source_clicks"] += r.count
+    out = []
+    for start in sorted(weeks, reverse=True):
+        wk = weeks[start]
+        reads = wk["bill_reads"]
+        out.append(
+            {
+                "week_start": start.isoformat(),
+                "week_end": (start + dt.timedelta(days=6)).isoformat(),
+                # The current week is still filling in; show it, but say so.
+                "complete": start + dt.timedelta(days=6) < today,
+                **wk,
+                "source_clicks_per_100_bill_reads": round(100 * wk["source_clicks"] / reads, 1) if reads else None,
+            }
+        )
+    return {
+        "counting_since": min(r.day for r in rows).isoformat() if rows else None,
+        "weeks": out,
+    }
+
+
 @router.get("/admin")
 def readout(db: Session = Depends(get_db), _: str = Depends(require_admin)) -> dict:
     rows = db.execute(
