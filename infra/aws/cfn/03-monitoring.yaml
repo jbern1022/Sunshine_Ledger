@@ -193,8 +193,20 @@ Resources:
                   - "logs:PutLogEvents"
                 Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/sunshine-ledger-uptime-bridge:*"
 
+  UptimeBridgeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: The role can write log streams but cannot create the group, so the group has to exist before the function runs.
+        must:
+          - Name must match the log-group ARN in UptimeBridgeRole.
+    Properties:
+      LogGroupName: /aws/lambda/sunshine-ledger-uptime-bridge
+      RetentionInDays: 14
+
   UptimeBridgeFunction:
     Type: AWS::Lambda::Function
+    DependsOn: UptimeBridgeLogGroup
     Metadata:
       com.aws.cloudformation.Context:
         why: Route 53 health status is not a CloudWatch metric in us-east-2; this copies it into SunshineLedger/Uptime so an alarm can watch it.

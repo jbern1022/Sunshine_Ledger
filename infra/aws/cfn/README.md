@@ -2,9 +2,10 @@
 
 Written 2026-12-01 from the live account (269314582841, us-east-2) and `docs/AWS_INVENTORY.md`, for the
 "$100 gate" criterion that the AWS setup exists as templates (Todoist `6j5J6RJFjMrXv2RG`). The resources were
-built by hand first, so these templates **describe what exists**. They have been checked with
-`aws cloudformation validate-template` only. **They have not been deployed or imported**, and have not been
-run through cfn-lint or cfn-guard.
+built by hand first, so these templates **describe what exists**. They pass cfn-lint (clean) and cfn-guard
+(findings triaged in `VALIDATION.md`), and **all six stacks were built from scratch in the empty Lab project
+(account 161160658418) and exercised** (see `VALIDATION.md`). They have **not** been imported into the live
+Sunshine account.
 
 ## Stacks, in deploy order
 
@@ -43,8 +44,9 @@ the stateful ones already have). Do that stack by stack, in the order above, and
 * do not import the standby instance while it is running a failover;
 * never delete the evidence vault stack: the bucket is `Retain` and Object Lock cannot be turned off.
 
-The alternative that needs no import is deploying into a fresh test account to prove the templates build,
-which costs a few cents but also creates a second evidence vault. That choice is the owner's.
+The from-scratch build was proven in the Lab project (see `VALIDATION.md`). The import itself is still untested:
+run `create-change-set --change-set-type IMPORT` as a dry run first. Imported resources also need a
+`DeletionPolicy`, and only the stateful ones have one today.
 
 ## Not in these templates
 

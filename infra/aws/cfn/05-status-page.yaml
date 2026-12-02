@@ -164,8 +164,15 @@ Resources:
                   - "logs:PutLogEvents"
                 Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/sunshine-ledger-status-publisher:*"
 
+  StatusPublisherLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/sunshine-ledger-status-publisher
+      RetentionInDays: 14
+
   StatusPublisherFunction:
     Type: AWS::Lambda::Function
+    DependsOn: StatusPublisherLogGroup
     Properties:
       FunctionName: sunshine-ledger-status-publisher
       Description: "Publishes the public status page (status.json + index.html) every 15 min. Source: infra/aws/status"

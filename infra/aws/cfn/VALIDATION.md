@@ -4,7 +4,7 @@ Tools: cfn-lint 1.61.0, cfn-guard 3.4.0 with the AWS guard-rules-registry 1.0.2 
 and `aws cloudformation validate-template` (syntax only). Run again after any edit:
 
 ```bash
-cfn-lint --ignore-checks W3002 infra/aws/cfn/0*.yaml
+cfn-lint infra/aws/cfn/0*.yaml --ignore-checks W3002 < /dev/null   # files FIRST: --ignore-checks takes a list and would swallow a filename
 cfn-guard validate --rules wa-Security-Pillar.guard --data infra/aws/cfn/<file> --output-format json
 ```
 
@@ -32,3 +32,33 @@ unnoticed gap. The live account matches the templates on each point.
 | `CLOUDTRAIL_S3_DATAEVENTS_ENABLED` | 02 | **Accepted** | Data events are on for evidence-vault writes only, on purpose, to keep data-event charges near zero. |
 | `CLOUD_TRAIL_CLOUD_WATCH_LOGS_ENABLED` | 02 | **Open, optional** | Needs a log group and role, and ingestion cost. Not needed for the evidence claims; the trail is already validated and kept 365 days. |
 | `CLOUD_TRAIL_ENCRYPTION_ENABLED` | 02 | **Open, decision for Joe** | Trail logs use SSE-S3, not a KMS key. A customer key costs about $1 a month plus requests (unverified) and needs a key policy for CloudTrail. Worth doing only if a funder asks. |
+
+## Test deploy in the Lab project (2026-12-01)
+
+All six stacks were built from nothing in account 161160658418 (Bernal_FieldWorks_Lab) with
+`aws cloudformation package` + `deploy`, in the order of the README, then updated once to test the update path.
+Pre-deployment validation passed on every create and update. Nothing was changed in the Sunshine account.
+
+Worked, as tested:
+
+* Object Lock on the evidence vault reads back GOVERNANCE, 365 days, versioned, account-regional name.
+* Uptime bridge Lambda reads the Route 53 check (16 of 16 checkers) and publishes the metric.
+* Forcing the `sunshine-ledger-api-down` alarm reached the control Lambda through SNS (3 invocations, 0 errors). It
+  correctly refused to start the standby because the health check showed the origin healthy.
+* Control Lambda `{"action":"refresh"}` retagged and started the standby in about 20 seconds (tag-scoped permissions work).
+* Status publisher wrote `status.json` and `index.html`; CloudFront (OAC) served both with HTTP 200.
+* Budget, budget stop action, anomaly monitor and subscription created; their notification settings match the live account.
+
+Settings parity: 64 settings files from the live account were compared with the Lab copy after normalising account
+and resource ids; 53 were identical. The 11 differences:
+
+| Difference | Verdict |
+|---|---|
+| Live `sunshine-ledger-uptime-bridge-role` log permission is `arn:aws:logs:us-east-2:269314582841og-group:...` (the `:l` was eaten by zsh) | **Live defect.** The bridge cannot write logs; its log group holds 0 bytes. Template is correct. Fix the live policy. |
+| Live alarm description still names the deleted health check `e9a215ae-...` | Live is stale; the template names the current check. |
+| Weekly-refresh schedule had no description in the template | Fixed. |
+| Live had no explicit log groups; Lambda created them | Templates now define the three log groups with the live retention (14, 30, 14 days) because the roles cannot create a group. |
+| EC2 tags, schedule timestamps, SNS policy Sid, SNS subscription counts, CloudFront caller reference, an `AWS Health` rule description suffix, an empty vs missing lifecycle prefix, the Cognito pool placeholder I passed | Cosmetic or test artefacts. |
+
+Unresolved: in the Lab account the three Lambdas ran but no log streams reached their log groups, although the groups,
+retention, role policy and a policy simulation are all correct. Cause not found; the live status and control Lambdas do log.

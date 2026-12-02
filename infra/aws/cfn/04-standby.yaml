@@ -279,8 +279,15 @@ Resources:
                 Action: "lambda:InvokeFunction"
                 Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:sunshine-ledger-standby-control"
 
+  StandbyControlLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/sunshine-ledger-standby-control
+      RetentionInDays: 30
+
   StandbyControlFunction:
     Type: AWS::Lambda::Function
+    DependsOn: StandbyControlLogGroup
     Metadata:
       com.aws.cloudformation.Context:
         why: Starts the standby on the uptime alarm, stops it after home has been healthy for the failback delay, and refreshes it weekly.
@@ -332,6 +339,7 @@ Resources:
     Type: AWS::Scheduler::Schedule
     Properties:
       Name: sunshine-standby-weekly-refresh
+      Description: "Weekly: start the Sunshine standby in refresh mode (pull, rebuild, test restore, power off)"
       GroupName: default
       ScheduleExpression: cron(0 10 ? * SUN *)
       ScheduleExpressionTimezone: America/New_York
