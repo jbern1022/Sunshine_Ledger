@@ -565,6 +565,126 @@ def restates_existing_law(law: str, regions: list[tuple[int, int]], quote: str) 
     return not any(a <= m.end() and b >= m.start() for a, b in regions)
 
 
+_ADDED_SPAN = re.compile(r"\[added:\s*([^\]]*)(?:\]|$)")
+_DELETED_SPAN = re.compile(r"\[deleted:\s*([^\]]*)(?:\]|$)")
+_STATUTE_REF = re.compile(r"\bsection\s+(\d+\.\d+)", re.IGNORECASE)
+DIGEST_SPAN_CHARS = 240
+DIGEST_MAX_CHARS = 7000
+
+
+def _clip(s: str, n: int = DIGEST_SPAN_CHARS) -> str:
+    s = normalize_ws(s)
+    return s if len(s) <= n else s[: n - 1].rstrip() + "\u2026"
+
+
+def _worth_listing(span: str) -> bool:
+    """Skip numbering and punctuation fragments ("3.", ";", ", and")."""
+    return len(re.findall(r"[A-Za-z]{3,}", span)) >= 2
+
+
+def changes_digest(raw: str, max_chars: int = DIGEST_MAX_CHARS) -> str | None:
+    """What each section of a marked-up bill changes, one line per section,
+    from the bill's own [added: ...] / [deleted: ...] markers; None when the
+    text has no markers (nothing to separate).
+
+    A bill that amends the Live Local Act is mostly existing law with a few
+    insertions, and a model reading the whole text summarizes the existing
+    law as the bill's work (HB 1389 audit, 2026-12-01, root cause R1). This
+    digest is shown to it first, with the rule that unmarked wording is law
+    the bill leaves as is. A section with no markers in a bill that has them
+    elsewhere is listed too, so the summary sees the whole act's scope (R2).
+    """
+    if not (_ADDED_SPAN.search(raw) or _DELETED_SPAN.search(raw)):
+        return None
+    heads = list(_BILL_SECTION.finditer(raw))
+    if not heads:
+        return None
+    lines: list[str] = []
+    for i, h in enumerate(heads):
+        body = raw[h.end(): heads[i + 1].start() if i + 1 < len(heads) else len(raw)]
+        statute = _STATUTE_REF.search(body[:300])
+        label = f"Section {h.group(1)}" + (f" (amends or creates s. {statute.group(1)})" if statute else "")
+        added = [_clip(x) for x in _ADDED_SPAN.findall(body) if _worth_listing(x)]
+        removed = [_clip(x) for x in _DELETED_SPAN.findall(body) if _worth_listing(x)]
+        if not added and not removed:
+            lines.append(f"{label}: no marked changes; begins: \"{_clip(body, 160)}\"")
+            continue
+        parts = []
+        if added:
+            parts.append("ADDS " + " | ".join(f"\"{x}\"" for x in added[:6]) + (f" (+{len(added) - 6} more)" if len(added) > 6 else ""))
+        if removed:
+            parts.append("REMOVES " + " | ".join(f"\"{x}\"" for x in removed[:4]) + (f" (+{len(removed) - 4} more)" if len(removed) > 4 else ""))
+        lines.append(f"{label}: " + "; ".join(parts))
+    out = "\n".join(lines)
+    return out if len(out) <= max_chars else out[: max_chars - 1].rstrip() + "\u2026"
+
+
+DIGEST_RULE = (
+    "Changes this bill makes, by section (only the wording the bill marks as added or removed):\n{digest}\n\n"
+    "Wording in the text above that carries no [added] or [deleted] marker is existing law the bill leaves unchanged. "
+    "Describe what the list above changes, covering every section it lists. Do not describe unchanged wording as "
+    "something the bill does; if you need it for context, call it existing law."
+)
+
+
+def with_changes_digest(prompt: str, raw: str) -> str:
+    """`prompt`, with the changes digest and its rule added after the line
+    that explains the [added]/[deleted] markers. Unchanged when the text has
+    no markers or the prompt has no such line."""
+    digest = changes_digest(raw)
+    marker = re.search(r"(?m)^In the text, \[deleted:[^\n]*$", prompt)
+    if digest is None or marker is None:
+        return prompt
+    return prompt[: marker.end()] + "\n\n" + DIGEST_RULE.format(digest=digest) + prompt[marker.end():]
+
+
+def describes_unchanged_law(statement: str, raw: str) -> bool:
+    """True when `statement` presents law the bill leaves as is as something
+    the bill does.
+
+    Each clause of the statement is matched to the sentence of the amended law
+    sharing the most content words and numbers (at least _MODAL_MIN_OVERLAP in
+    common). The clause is flagged when that sentence sits in a section that
+    amends a statute, the section shows changes elsewhere, and none of them
+    touch the sentence (`restates_existing_law`). If any equally close
+    sentence is changed text, the clause isn't flagged. A bill with no
+    change markers, or a created section, is never flagged.
+
+    Found 2026-12-01 (HB 1389 audit, ledger W1, W2a, IA1, IA2): the Live
+    Local Act's existing 40 percent / 30 year rule and its one-mile height
+    rule were summarized as what the bill requires.
+    """
+    law, regions = change_regions(raw)
+    if not regions:
+        return False
+    spans: list[tuple[str, int, int]] = []
+    pos = 0
+    for m in _SENTENCE_SPLIT.finditer(law):
+        spans.append((law[pos:m.start()], pos, m.start()))
+        pos = m.end()
+    spans.append((law[pos:], pos, len(law)))
+    # Only the operative text (from the first "Section N." heading on): the
+    # bill's title summary paraphrases and isn't the law.
+    first = _BILL_SECTION.search(law)
+    start = first.start() if first else 0
+    spans = [(t, a, b) for t, a, b in spans if t.strip() and a >= start]
+    for clause in _CLAUSE_SPLIT.split(normalize_ws(statement)):
+        tokens = _match_tokens(clause)
+        best_score = 0
+        best: list[str] = []
+        for text, _a, _b in spans:
+            score = len(tokens & _match_tokens(text))
+            if score > best_score:
+                best_score, best = score, [text]
+            elif score == best_score and score:
+                best.append(text)
+        if best_score < _MODAL_MIN_OVERLAP:
+            continue
+        if all(restates_existing_law(law, regions, sentence) for sentence in best):
+            return True
+    return False
+
+
 def is_conditional(statement: str) -> bool:
     return bool(_CONDITIONAL.search(statement))
 
