@@ -126,3 +126,21 @@ only by CloudFormation's own tags; Lambda policy gained the permission statement
 200 before, during and after and its `generated_at` kept advancing. No standby tag was needed (nothing here touches
 the alarm or the standby).
 
+
+
+## Stack 6 real import (2026-12-09)
+
+`06-cost-guardrails.yaml` was split: the Cost Explorer anomaly monitor and subscription (importable) stay in 06 and
+were imported as `sunshine-ledger-cost-anomaly` (2 `Import`, no other changes); the budget and budget action
+(`AWS::Budgets::Budget` is not supported for import, the action depends on it) moved to `07-budget-guardrails.yaml`,
+create-only. Monitor and subscription JSON identical before and after; drift check IN_SYNC. Live budget
+`sunshine-ledger-monthly` ($200) and its action (stops `i-03091be8f8e6ee682` at 100%, AUTOMATIC) verified armed.
+
+## Drift detection (2026-12-09)
+
+storage, status, cost-anomaly: IN_SYNC. security: detection fails because the org SCP denies `iam:GetLoginProfile` on
+the three IAM users (cannot be checked). monitoring: health check tags (`Name=sunshine-ledger-api-home`,
+`project`) and the AWS Health rule description were changed live; the template now matches (not yet deployed; it is
+a no-op for the live resources). The Lambda subscription on the uptime topic belongs to the standby stack, so that
+drift is just the inline-subscription view. standby: UserData differs (live clones `feat/pilot-light-standby`,
+template uses `main`; only runs on first boot) and the security group egress rule has no description live. Accepted.

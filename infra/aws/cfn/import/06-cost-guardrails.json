@@ -1,0 +1,16 @@
+[
+ {
+  "ResourceType": "AWS::CE::AnomalyMonitor",
+  "LogicalResourceId": "ServiceAnomalyMonitor",
+  "ResourceIdentifier": {
+   "MonitorArn": "arn:aws:ce::${ACCOUNT}:anomalymonitor/7d729aed-c790-4670-84d9-74ea206998b0"
+  }
+ },
+ {
+  "ResourceType": "AWS::CE::AnomalySubscription",
+  "LogicalResourceId": "DailyAnomalySubscription",
+  "ResourceIdentifier": {
+   "SubscriptionArn": "arn:aws:ce::${ACCOUNT}:anomalysubscription/3028a579-035b-4712-9dd0-32a9e43466ad"
+  }
+ }
+]

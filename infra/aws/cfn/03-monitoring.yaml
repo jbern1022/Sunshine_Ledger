@@ -171,7 +171,9 @@ Resources:
         Inverted: false
       HealthCheckTags:
         - Key: Name
-          Value: sunshine-ledger-api
+          Value: sunshine-ledger-api-home
+        - Key: project
+          Value: sunshine-ledger
 
   UptimeBridgeRole:
     Type: AWS::IAM::Role
@@ -369,7 +371,7 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       Name: sunshine-ledger-aws-health
-      Description: AWS Health events for this project -> uptime alerts topic (email).
+      Description: AWS Health events for this project -> uptime alerts topic (email). Added 2026-11-26, $100 gate hygiene sweep.
       State: ENABLED
       EventPattern:
         source:

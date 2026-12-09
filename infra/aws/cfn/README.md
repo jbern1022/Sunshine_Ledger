@@ -16,7 +16,8 @@ Sunshine account.
 | 3 | `03-monitoring.yaml` | SNS topics, Route 53 health check, uptime-bridge Lambda, schedule, alarms, AWS Health rule | none |
 | 4 | `04-standby.yaml` | Standby EC2 + roles, control Lambda, weekly refresh, budget-stop role | 1, 3 |
 | 5 | `05-status-page.yaml` | Status bucket, CloudFront, publisher Lambda and schedule | none |
-| 6 | `06-cost-guardrails.yaml` | Monthly budget + stop action, Cost Anomaly Detection | 4 |
+| 6 | `06-cost-guardrails.yaml` | Cost Anomaly Detection monitor + daily email (imported as `sunshine-ledger-cost-anomaly`) | none |
+| 7 | `07-budget-guardrails.yaml` | Monthly budget + stop-standby action. **Create-only**: not importable, so the live ones are unmanaged | 4 |
 
 Stack names default to `sunshine-ledger-storage`, `-monitoring` and `-standby`; the dependent stacks take
 those names as parameters.
@@ -91,7 +92,12 @@ AWS_PROFILE=sunshine-ledger AWS_REGION=us-east-2 ./import-dryrun.sh sunshine-led
   distribution, publisher role, log group, Lambda, 15-minute rule). `AWS::Lambda::Permission` dropped for the import
   and added by the follow-up update (exactly one `Add`). The CloudFront distribution and OAC configs were identical
   before and after, the public page kept answering 200 throughout and kept refreshing. Identifier keys: distribution
-  and OAC use `Id`; the rule uses `Arn`. Stack 6 is not imported yet.
+  and OAC use `Id`; the rule uses `Arn`.
+* **Stack 6 is IMPORTED (2026-12-09)** as `sunshine-ledger-cost-anomaly` (anomaly monitor `MonitorArn`, subscription
+  `SubscriptionArn`). `AWS::Budgets::Budget` is not supported for import and the budget action depends on it, so they
+  were split out to `07-budget-guardrails.yaml` (create-only; the live budget `sunshine-ledger-monthly` and its action
+  stay hand-made and unmanaged). A failed import dry run also showed the template must list exactly the resources in
+  the import file.
 * **Stack 1 dry run passed on 2026-12-09:** all six resources show `Import`, no replacement, no property
   differences. Nothing was executed.
 * An import change set **cannot add `Outputs`**, so the script strips them. After the real import, run a normal
