@@ -66,6 +66,16 @@ AWS_PROFILE=sunshine-ledger AWS_REGION=us-east-2 ./import-dryrun.sh sunshine-led
   Before/after comparison: key + policy, all three users' inline policies, attached policies and access keys
   identical; the trail only gained CloudFormation's own tags and one event selector changed position. Stacks 3 to 6
   are not imported yet.
+* **Stack 3 is IMPORTED too (2026-12-09)**: `sunshine-ledger-monitoring` (SNS topics + subscriptions, Route 53
+  health check, bridge Lambda, log group, two roles, schedule, three alarms, AWS Health rule). Lessons:
+  `AWS::SNS::TopicPolicy` **cannot be imported**, so `drop-resources.py` builds a reduced template + identifier
+  list for the import, then a normal UPDATE with the full template adds the two topic policies (re-creating them;
+  the template policies were checked against the live ones first). Identifier keys differ by type: SNS
+  subscription and EventBridge rule take `Arn`. Package first (`aws cloudformation package ... --s3-bucket
+  sunshine-ledger-cfn-artifacts-<account>`), and fill placeholders (the helper does; manual change sets must too).
+  Set the standby tag `automation=disabled` before and **remove it after** (done). Before/after snapshots of every
+  resource were identical apart from CloudFormation's own tags and the uptime-alerts topic policy's statement ID
+  and version string (same permissions). Stacks 4 to 6 are not imported yet.
 * **Stack 1 dry run passed on 2026-12-09:** all six resources show `Import`, no replacement, no property
   differences. Nothing was executed.
 * An import change set **cannot add `Outputs`**, so the script strips them. After the real import, run a normal

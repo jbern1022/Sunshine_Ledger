@@ -1,0 +1,114 @@
+[
+ {
+  "ResourceType": "AWS::SNS::Topic",
+  "LogicalResourceId": "UptimeAlertsTopic",
+  "ResourceIdentifier": {
+   "TopicArn": "arn:aws:sns:${REGION}:${ACCOUNT}:sunshine-ledger-uptime-alerts"
+  }
+ },
+ {
+  "ResourceType": "AWS::SNS::TopicPolicy",
+  "LogicalResourceId": "UptimeAlertsTopicPolicy",
+  "ResourceIdentifier": {
+   "Id": "${UPTIME_TOPIC_POLICY_ID}"
+  }
+ },
+ {
+  "ResourceType": "AWS::SNS::Subscription",
+  "LogicalResourceId": "UptimeAlertsEmail",
+  "ResourceIdentifier": {
+   "Arn": "arn:aws:sns:${REGION}:${ACCOUNT}:sunshine-ledger-uptime-alerts:189cb743-b724-4d20-a96a-868c174aba74"
+  }
+ },
+ {
+  "ResourceType": "AWS::SNS::Topic",
+  "LogicalResourceId": "SesFeedbackTopic",
+  "ResourceIdentifier": {
+   "TopicArn": "arn:aws:sns:${REGION}:${ACCOUNT}:sunshine-ledger-ses-feedback"
+  }
+ },
+ {
+  "ResourceType": "AWS::SNS::TopicPolicy",
+  "LogicalResourceId": "SesFeedbackTopicPolicy",
+  "ResourceIdentifier": {
+   "Id": "${SES_TOPIC_POLICY_ID}"
+  }
+ },
+ {
+  "ResourceType": "AWS::SNS::Subscription",
+  "LogicalResourceId": "SesFeedbackEmail",
+  "ResourceIdentifier": {
+   "Arn": "arn:aws:sns:${REGION}:${ACCOUNT}:sunshine-ledger-ses-feedback:bcb12e7d-e076-4fc5-a9eb-8ce600399444"
+  }
+ },
+ {
+  "ResourceType": "AWS::Route53::HealthCheck",
+  "LogicalResourceId": "ApiHealthCheck",
+  "ResourceIdentifier": {
+   "HealthCheckId": "99a2181a-2ae5-5102-09f3-e72c11a0aa0d"
+  }
+ },
+ {
+  "ResourceType": "AWS::IAM::Role",
+  "LogicalResourceId": "UptimeBridgeRole",
+  "ResourceIdentifier": {
+   "RoleName": "sunshine-ledger-uptime-bridge-role"
+  }
+ },
+ {
+  "ResourceType": "AWS::Logs::LogGroup",
+  "LogicalResourceId": "UptimeBridgeLogGroup",
+  "ResourceIdentifier": {
+   "LogGroupName": "/aws/lambda/sunshine-ledger-uptime-bridge"
+  }
+ },
+ {
+  "ResourceType": "AWS::Lambda::Function",
+  "LogicalResourceId": "UptimeBridgeFunction",
+  "ResourceIdentifier": {
+   "FunctionName": "sunshine-ledger-uptime-bridge"
+  }
+ },
+ {
+  "ResourceType": "AWS::IAM::Role",
+  "LogicalResourceId": "UptimeBridgeSchedulerRole",
+  "ResourceIdentifier": {
+   "RoleName": "sunshine-ledger-uptime-bridge-scheduler-role"
+  }
+ },
+ {
+  "ResourceType": "AWS::Scheduler::Schedule",
+  "LogicalResourceId": "UptimeBridgeSchedule",
+  "ResourceIdentifier": {
+   "Name": "sunshine-ledger-uptime-bridge-every-5-min"
+  }
+ },
+ {
+  "ResourceType": "AWS::CloudWatch::Alarm",
+  "LogicalResourceId": "ApiDownAlarm",
+  "ResourceIdentifier": {
+   "AlarmName": "sunshine-ledger-api-down"
+  }
+ },
+ {
+  "ResourceType": "AWS::CloudWatch::Alarm",
+  "LogicalResourceId": "SesBounceRateAlarm",
+  "ResourceIdentifier": {
+   "AlarmName": "sunshine-ledger-ses-bounce-rate"
+  }
+ },
+ {
+  "ResourceType": "AWS::CloudWatch::Alarm",
+  "LogicalResourceId": "SesComplaintRateAlarm",
+  "ResourceIdentifier": {
+   "AlarmName": "sunshine-ledger-ses-complaint-rate"
+  }
+ },
+ {
+  "ResourceType": "AWS::Events::Rule",
+  "LogicalResourceId": "AwsHealthRule",
+  "ResourceIdentifier": {
+   "Arn": "arn:aws:events:${REGION}:${ACCOUNT}:rule/sunshine-ledger-aws-health"
+  }
+ }
+]

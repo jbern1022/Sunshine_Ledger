@@ -21,8 +21,9 @@ if aws cloudformation describe-stacks --stack-name "$STACK" >/dev/null 2>&1; the
 fi
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 awk '/^Outputs:/{skip=1;next} /^[A-Za-z]/{skip=0} !skip' "$TEMPLATE" > "$TMP/t.yaml"
-sed -e "s/\${ACCOUNT}/$ACCOUNT/g" -e "s/\${REGION}/$AWS_REGION/g" -e "s/\${KMS_KEY_ID}/${KMS_KEY_ID:-}/g" "$IDS" > "$TMP/ids.json"
-if grep -q '\${' "$TMP/ids.json"; then echo "Unfilled placeholder in $IDS (set KMS_KEY_ID?)" >&2; exit 1; fi
+export ACCOUNT REGION="$AWS_REGION"
+perl -pe 's/\$\{(\w+)\}/exists $ENV{$1} ? $ENV{$1} : $&/ge' "$IDS" > "$TMP/ids.json"
+if grep -q '\${' "$TMP/ids.json"; then echo "Unfilled placeholder in $IDS (export the variable first):" >&2; grep -o '\${[A-Za-z_]*}' "$TMP/ids.json" | sort -u >&2; exit 1; fi
 CS=import-dryrun-$(date +%Y%m%d%H%M%S)
 cleanup() {
   aws cloudformation delete-change-set --stack-name "$STACK" --change-set-name "$CS" >/dev/null 2>&1 || true

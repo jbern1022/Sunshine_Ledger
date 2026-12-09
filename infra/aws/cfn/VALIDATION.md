@@ -89,3 +89,15 @@ identical; the three users' inline policies, attached policies, groups and the t
 the trail unchanged apart from CloudFormation's added `aws:cloudformation:*` tags and a re-ordered event selector.
 Trail still logging, no delivery error. Outputs restored by a second update with no resource changes.
 
+## Stack 3 real import (2026-12-09)
+
+`sunshine-ledger-monitoring` imported into Sunshine after a clean dry run (14 `Import`). `AWS::SNS::TopicPolicy` is
+not importable: imported the other 14 with `drop-resources.py`, then a full-template UPDATE added the two topic
+policies (and Outputs): exactly two `Add`, no `Modify`. Live Lambda code differed from the repo source only in the
+docstring header (functionally identical); runtime, handler, timeout, memory, arch and env vars matched. Standby tag
+`automation=disabled` was set for the duration and removed afterwards (verified: no tag, instance stopped, mode
+refresh). Alarm stayed OK throughout. Before/after snapshots (alarms, health check, roles, log group, function,
+schedule, rule, subscriptions, topics): identical except CloudFormation tags and the uptime-alerts topic policy's
+Sid/Version/Id (same permissions). One failed attempt: a change set created with unfilled `${ACCOUNT}` placeholders
+FAILED validation and was discarded without effect.
+
