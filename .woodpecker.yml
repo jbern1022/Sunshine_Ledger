@@ -75,7 +75,7 @@ steps:
       #   file       -- the host's deploy.env (the original behaviour)
       #   ssm-check  -- deploy from the host file, but also read SSM and report any key that differs
       #   ssm        -- build .env from SSM; fall back to the host file (with a warning) if SSM fails
-      ENV_SOURCE: file
+      ENV_SOURCE: ssm-check
       AWS_REGION: us-east-2
       # Read-only IAM user sunshine-ledger-config-reader. Only this step references these secrets.
       AWS_ACCESS_KEY_ID:
