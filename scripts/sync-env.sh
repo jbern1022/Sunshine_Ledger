@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Sunshine Ledger -- keep a local .env in step with the production deploy.env.
 #
-# The server copy (docker:~/sunshine-ledger/deploy.env) is the SOURCE OF TRUTH.
+# Since 2026-12-09 AWS SSM (/sunshine-ledger/prod/env/*) is what the deploy builds .env from; use `set`
+# to change a key. The server copy (docker:~/sunshine-ledger/deploy.env) is the fallback cache and the
+# source for pull/diff/ssm-push; it is still the file to protect from a stale local overwrite.
 # Keys get added there (Cognito, AWS, CONGRESS_API_KEY ...) and a stale local
 # file pushed over it would silently delete them. So:
 #
@@ -14,6 +16,10 @@
 #                                         server copy is backed up to deploy.env.bak-<timestamp>
 #   scripts/sync-env.sh ssm-diff          key NAMES where AWS SSM Parameter Store
 #                                         (/sunshine-ledger/prod/env/*) differs from the server
+#   scripts/sync-env.sh set KEY           write ONE key to SSM. The value is read from a hidden prompt (or
+#                                         stdin if piped), never from the command line or shell history.
+#                                         SSM is the source the deploy builds .env from; redeploy after.
+#   scripts/sync-env.sh unset KEY --yes   delete ONE key from SSM (asks for --yes; keeps nothing)
 #   scripts/sync-env.sh ssm-push --yes    copy the server's added/changed keys into SSM
 #                                         (SecureString). Run it after every deploy.env change:
 #                                         the AWS pilot-light standby reads only SSM
@@ -158,8 +164,24 @@ case "$cmd" in
             echo "  wrote ${k}"
         done
         ;;
-    -h|--help|help)
-        sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'
+    set)
+        k="${2:-}"; [[ "$k" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "usage: set KEY (letters, digits, underscore)"
+        TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT; umask 077
+        if [ -t 0 ]; then read -r -s -p "Value for ${k} (hidden): " val; echo; else IFS= read -r val || true; fi
+        [ -n "${val:-}" ] || die "empty value; use unset to remove a key"
+        printf '%s' "$val" > "$TMP"; unset val
+        "$AWS" ssm put-parameter --name "${SSM_PATH}${k}" --type SecureString --tier Standard \
+            --overwrite --value "file://$TMP" >/dev/null || die "could not write ${k}"
+        echo "set ${k} in SSM (names only shown). Redeploy for it to reach the running backend."
         ;;
-    *) die "unknown command '${cmd}' (pull | diff | push | ssm-diff | ssm-push)" ;;
+    unset)
+        k="${2:-}"; [[ "$k" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "usage: unset KEY --yes"
+        [ "${3:-}" = --yes ] || die "not deleted: re-run with --yes to remove ${k} from SSM"
+        "$AWS" ssm delete-parameter --name "${SSM_PATH}${k}" >/dev/null || die "could not delete ${k}"
+        echo "unset ${k} in SSM. Redeploy for it to leave the running backend."
+        ;;
+    -h|--help|help)
+        sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
+        ;;
+    *) die "unknown command '${cmd}' (pull | diff | push | ssm-diff | ssm-push | set | unset)" ;;
 esac

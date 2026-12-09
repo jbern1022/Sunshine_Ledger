@@ -43,8 +43,16 @@ happens -- don't also run `deploy.sh` by hand. Requirements, all one-time:
     `deploy.env.bak-<timestamp>` on the server. Recreate the backend afterwards.
   - `scripts/sync-env.sh ssm-diff` / `ssm-push --yes` compare and copy the
     server file into AWS SSM Parameter Store (`/sunshine-ledger/prod/env/*`),
-    which is all the pilot-light standby can read. **Run `ssm-push --yes`
-    after every change to deploy.env**, or a failover runs on old settings.
+    which is all the pilot-light standby can read.
+  - **SSM is now the source for deploys (2026-12-09).** The Woodpecker deploy
+    step builds `.env` from SSM (`ENV_SOURCE=ssm` in `.woodpecker.yml`, read-only
+    IAM user `sunshine-ledger-config-reader`, secrets `aws_config_reader_id` and
+    `aws_config_reader_secret`). **Change a setting with `scripts/sync-env.sh set
+    KEY`** (hidden prompt) or `unset KEY --yes`, then redeploy (re-run the last
+    pipeline). If AWS is unreachable the deploy warns and falls back to the host
+    file `deploy.env`, which is only a cache now, so after a `set` also update it
+    (or run `ssm-diff` to see what is stale). `ENV_SOURCE: file` restores the old
+    behaviour (rollback = one line).
   Values are never printed. `scripts/test-sync-env.sh` checks the script against
   a fake server.
 - The repo marked **Trusted → volumes** in Woodpecker's repo settings
@@ -400,8 +408,9 @@ All production secrets live in `deploy.env` on docker-host (the source of
 truth; see "Deploy / redeploy" above for `scripts/sync-env.sh`). There is no
 standing `.env` on the Mac. A copy of every key is kept in AWS SSM Parameter
 Store (SecureString, `/sunshine-ledger/prod/env/<KEY>`, account 269314582841,
-us-east-2) for the pilot-light standby: after rotating anything below, run
-`scripts/sync-env.sh ssm-push --yes`.
+us-east-2). Since 2026-12-09 the deploy reads SSM, so rotate with
+`scripts/sync-env.sh set KEY` and redeploy (and keep deploy.env, the fallback
+cache, in step).
 
 | Secret | Where to get a new one |
 |---|---|

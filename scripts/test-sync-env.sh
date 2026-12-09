@@ -67,6 +67,9 @@ PY
   put-parameter)
     while [ \$# -gt 0 ]; do case "\$1" in --name) n="\${2##*/}"; shift;; --value) v="\${2#file://}"; shift;; esac; shift; done
     cp "\$v" "\$D/\$n" ;;
+  delete-parameter)
+    while [ \$# -gt 0 ]; do case "\$1" in --name) n="\${2##*/}"; shift;; esac; shift; done
+    rm -f "\$D/\$n" ;;
 esac
 STUB
 chmod +x "$W/bin/aws"; export AWS="$W/bin/aws"
@@ -88,3 +91,15 @@ grep -q -e topsecret -e secret-db -e "http://" <<<"$out" && fail "ssm-push print
 out=$("$S" ssm-push --yes); grep -q "SSM is up to date." <<<"$out" || fail "second ssm-push was not a no-op"
 
 echo "sync-env: all checks passed"
+
+# set / unset: hidden prompt or stdin, value never printed, bad names and missing --yes refused.
+out=$(printf 'brand-new-value\n' | "$S" set BRAND_NEW)
+[ "$(cat "$W/ssm/BRAND_NEW")" = brand-new-value ] || fail "set did not write the value"
+grep -q brand-new-value <<<"$out" && fail "set printed the value"
+printf 'second\n' | "$S" set BRAND_NEW >/dev/null; [ "$(cat "$W/ssm/BRAND_NEW")" = second ] || fail "set did not overwrite"
+if "$S" set 'bad key' </dev/null >/dev/null 2>&1; then fail "set accepted a bad key name"; fi
+if printf '\n' | "$S" set EMPTY_ONE >/dev/null 2>&1; then fail "set accepted an empty value"; fi
+if "$S" unset BRAND_NEW >/dev/null 2>&1; then fail "unset without --yes succeeded"; fi
+[ -e "$W/ssm/BRAND_NEW" ] || fail "unset without --yes deleted"
+"$S" unset BRAND_NEW --yes >/dev/null; [ ! -e "$W/ssm/BRAND_NEW" ] || fail "unset --yes did not delete"
+echo "set/unset ok"
