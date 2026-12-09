@@ -59,6 +59,8 @@ Resources:
 
   StatusBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Bucket: !Ref StatusBucket
       PolicyDocument:
@@ -86,6 +88,8 @@ Resources:
 
   StatusOriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       OriginAccessControlConfig:
         Name: sunshine-ledger-status-oac
@@ -96,6 +100,8 @@ Resources:
 
   StatusDistribution:
     Type: AWS::CloudFront::Distribution
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       DistributionConfig:
         Comment: Sunshine Ledger public status page (independent of the home origin)
@@ -126,6 +132,8 @@ Resources:
 
   StatusPublisherRole:
     Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       RoleName: sunshine-ledger-status-publisher-role
       AssumeRolePolicyDocument:
@@ -166,12 +174,16 @@ Resources:
 
   StatusPublisherLogGroup:
     Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       LogGroupName: /aws/lambda/sunshine-ledger-status-publisher
       RetentionInDays: 14
 
   StatusPublisherFunction:
     Type: AWS::Lambda::Function
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     DependsOn: StatusPublisherLogGroup
     Properties:
       FunctionName: sunshine-ledger-status-publisher
@@ -190,6 +202,8 @@ Resources:
 
   StatusPublisherRule:
     Type: AWS::Events::Rule
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Name: sunshine-ledger-status-publisher-every-15-min
       Description: Runs sunshine-ledger-status-publisher
@@ -201,6 +215,8 @@ Resources:
 
   StatusPublisherRulePermission:
     Type: AWS::Lambda::Permission
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       FunctionName: !Ref StatusPublisherFunction
       Action: "lambda:InvokeFunction"

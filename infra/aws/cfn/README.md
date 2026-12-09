@@ -44,9 +44,29 @@ the stateful ones already have). Do that stack by stack, in the order above, and
 * do not import the standby instance while it is running a failover;
 * never delete the evidence vault stack: the bucket is `Retain` and Object Lock cannot be turned off.
 
-The from-scratch build was proven in the Lab project (see `VALIDATION.md`). The import itself is still untested:
-run `create-change-set --change-set-type IMPORT` as a dry run first. Imported resources also need a
-`DeletionPolicy`, and only the stateful ones have one today.
+The from-scratch build was proven in the Lab project (see `VALIDATION.md`). Every resource now sets
+`DeletionPolicy: Retain` and `UpdateReplacePolicy: Retain` (imports require a `DeletionPolicy`; it is also the
+safe default here, but note that deleting a stack now leaves its resources behind).
+
+**Dry run first.** `import-dryrun.sh` creates the IMPORT change set, prints what CloudFormation would do,
+then deletes the change set and the empty review stack. It never executes anything:
+
+```bash
+AWS_PROFILE=sunshine-ledger AWS_REGION=us-east-2 ./import-dryrun.sh sunshine-ledger-storage 01-storage.yaml import/01-storage.json
+```
+
+* **Stack 1 dry run passed on 2026-12-09:** all six resources show `Import`, no replacement, no property
+  differences. Nothing was executed.
+* An import change set **cannot add `Outputs`**, so the script strips them. After the real import, run a normal
+  update with the full template to add them back.
+* Stacks 2 and 4 read stack 1 and 3's `Outputs` with `Fn::ImportValue`, so stack 1 must be really imported and
+  then updated (Outputs restored) before stack 2 can be dry-run. Order: import 1, update 1, then 2, and so on.
+* Stacks 3, 4 and 5 need `aws cloudformation package` first (local Lambda code); the artifact bucket must not
+  be the evidence vault.
+* `import/NN-*.json` lists each resource's physical identifier (`${ACCOUNT}` and `${REGION}` are filled in).
+  Only `01-storage.json` exists so far; the others are still to write and to check against what each resource
+  type accepts as an import identifier. Some types (for example Lambda permissions, budget actions) may not be
+  importable and would then need to be left out of the stack or recreated.
 
 ## Not in these templates
 

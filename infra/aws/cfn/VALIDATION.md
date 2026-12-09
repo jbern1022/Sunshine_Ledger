@@ -62,3 +62,12 @@ and resource ids; 53 were identical. The 11 differences:
 
 Unresolved: in the Lab account the three Lambdas ran but no log streams reached their log groups, although the groups,
 retention, role policy and a policy simulation are all correct. Cause not found; the live status and control Lambdas do log.
+
+## Import dry run, stack 1 (2026-12-09)
+
+`import-dryrun.sh` against the live Sunshine account (269314582841), `01-storage.yaml`: change set created,
+six resources (three buckets, three bucket policies) all `Import`, no replacement, no property differences.
+Not executed; the change set and the empty review stack were deleted and the buckets were checked afterwards.
+All six templates also pass `aws cloudformation validate-template` after adding `Retain` policies to every
+resource. (`cfn-lint` was not available on this machine for the re-check, so re-run it before merging.)
+

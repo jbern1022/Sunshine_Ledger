@@ -58,6 +58,8 @@ Parameters:
 Resources:
   StandbySecurityGroup:
     Type: AWS::EC2::SecurityGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       GroupName: sunshine-ledger-standby-sg
       GroupDescription: "Sunshine standby: no inbound; outbound only (tunnel, SSM, S3)"
@@ -69,6 +71,8 @@ Resources:
 
   StandbyRole:
     Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       RoleName: sunshine-ledger-standby
       AssumeRolePolicyDocument:
@@ -123,6 +127,8 @@ Resources:
 
   StandbyInstanceProfile:
     Type: AWS::IAM::InstanceProfile
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       InstanceProfileName: sunshine-ledger-standby
       Roles:
@@ -184,6 +190,8 @@ Resources:
 
   StandbyControlRole:
     Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       RoleName: sunshine-ledger-standby-control
       AssumeRolePolicyDocument:
@@ -258,6 +266,8 @@ Resources:
 
   StandbySchedulerRole:
     Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       RoleName: sunshine-ledger-standby-scheduler
       AssumeRolePolicyDocument:
@@ -281,12 +291,16 @@ Resources:
 
   StandbyControlLogGroup:
     Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       LogGroupName: /aws/lambda/sunshine-ledger-standby-control
       RetentionInDays: 30
 
   StandbyControlFunction:
     Type: AWS::Lambda::Function
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     DependsOn: StandbyControlLogGroup
     Metadata:
       com.aws.cloudformation.Context:
@@ -318,6 +332,8 @@ Resources:
 
   AlertsInvokeControlPermission:
     Type: AWS::Lambda::Permission
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       FunctionName: !Ref StandbyControlFunction
       Action: "lambda:InvokeFunction"
@@ -328,6 +344,8 @@ Resources:
 
   AlertsToControlSubscription:
     Type: AWS::SNS::Subscription
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     DependsOn: AlertsInvokeControlPermission
     Properties:
       TopicArn:
@@ -337,6 +355,8 @@ Resources:
 
   WeeklyRefreshSchedule:
     Type: AWS::Scheduler::Schedule
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Name: sunshine-standby-weekly-refresh
       Description: "Weekly: start the Sunshine standby in refresh mode (pull, rebuild, test restore, power off)"
@@ -356,6 +376,8 @@ Resources:
 
   BudgetStopStandbyRole:
     Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Metadata:
       com.aws.cloudformation.Context:
         why: Lets a budget action stop the standby (through SSM Automation) if spend passes its limit.

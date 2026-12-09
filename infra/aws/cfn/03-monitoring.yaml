@@ -38,11 +38,15 @@ Parameters:
 Resources:
   UptimeAlertsTopic:
     Type: AWS::SNS::Topic
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TopicName: sunshine-ledger-uptime-alerts
 
   UptimeAlertsTopicPolicy:
     Type: AWS::SNS::TopicPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Topics:
         - !Ref UptimeAlertsTopic
@@ -78,6 +82,8 @@ Resources:
 
   UptimeAlertsEmail:
     Type: AWS::SNS::Subscription
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TopicArn: !Ref UptimeAlertsTopic
       Protocol: email
@@ -85,11 +91,15 @@ Resources:
 
   SesFeedbackTopic:
     Type: AWS::SNS::Topic
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TopicName: sunshine-ledger-ses-feedback
 
   SesFeedbackTopicPolicy:
     Type: AWS::SNS::TopicPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Topics:
         - !Ref SesFeedbackTopic
@@ -130,6 +140,8 @@ Resources:
 
   SesFeedbackEmail:
     Type: AWS::SNS::Subscription
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TopicArn: !Ref SesFeedbackTopic
       Protocol: email
@@ -137,6 +149,8 @@ Resources:
 
   ApiHealthCheck:
     Type: AWS::Route53::HealthCheck
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Metadata:
       com.aws.cloudformation.Context:
         why: Outside view of the home-hosted API; the only monitor that still works when the home internet is down.
@@ -161,6 +175,8 @@ Resources:
 
   UptimeBridgeRole:
     Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       RoleName: sunshine-ledger-uptime-bridge-role
       AssumeRolePolicyDocument:
@@ -195,6 +211,8 @@ Resources:
 
   UptimeBridgeLogGroup:
     Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Metadata:
       com.aws.cloudformation.Context:
         why: The role can write log streams but cannot create the group, so the group has to exist before the function runs.
@@ -206,6 +224,8 @@ Resources:
 
   UptimeBridgeFunction:
     Type: AWS::Lambda::Function
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     DependsOn: UptimeBridgeLogGroup
     Metadata:
       com.aws.cloudformation.Context:
@@ -230,6 +250,8 @@ Resources:
 
   UptimeBridgeSchedulerRole:
     Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       RoleName: sunshine-ledger-uptime-bridge-scheduler-role
       AssumeRolePolicyDocument:
@@ -255,6 +277,8 @@ Resources:
 
   UptimeBridgeSchedule:
     Type: AWS::Scheduler::Schedule
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Name: sunshine-ledger-uptime-bridge-every-5-min
       GroupName: default
@@ -272,6 +296,8 @@ Resources:
 
   ApiDownAlarm:
     Type: AWS::CloudWatch::Alarm
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Metadata:
       com.aws.cloudformation.Context:
         why: Pages the owner and (through the topic) starts the standby when the API is unreachable from outside.
@@ -301,6 +327,8 @@ Resources:
 
   SesBounceRateAlarm:
     Type: AWS::CloudWatch::Alarm
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       AlarmName: sunshine-ledger-ses-bounce-rate
       AlarmDescription: SES account bounce rate above 5% (AWS reviews at 5%, may pause at 10%)
@@ -318,6 +346,8 @@ Resources:
 
   SesComplaintRateAlarm:
     Type: AWS::CloudWatch::Alarm
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       AlarmName: sunshine-ledger-ses-complaint-rate
       AlarmDescription: SES account complaint rate above 0.1% (AWS reviews at 0.1%, may pause at 0.5%)
@@ -335,6 +365,8 @@ Resources:
 
   AwsHealthRule:
     Type: AWS::Events::Rule
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Name: sunshine-ledger-aws-health
       Description: AWS Health events for this project -> uptime alerts topic (email).

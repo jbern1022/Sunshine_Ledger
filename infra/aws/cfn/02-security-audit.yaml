@@ -65,6 +65,8 @@ Resources:
 
   EvidenceSigningKeyAlias:
     Type: AWS::KMS::Alias
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       AliasName: alias/sunshine-ledger-evidence-signing
       TargetKeyId: !Ref EvidenceSigningKey
@@ -113,6 +115,8 @@ Resources:
 
   BackupWriterUser:
     Type: AWS::IAM::User
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Metadata:
       com.aws.cloudformation.Context:
         why: The docker host's nightly writer for database dumps, evidence snapshots and signed manifests.
@@ -171,6 +175,8 @@ Resources:
 
   CognitoBackendDevUser:
     Type: AWS::IAM::User
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Metadata:
       com.aws.cloudformation.Context:
         why: Lets the backend look up and delete reader accounts in the dev Cognito pool (account deletion and privacy requests).
@@ -192,6 +198,8 @@ Resources:
 
   OmenAlertsSmtpUser:
     Type: AWS::IAM::User
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Metadata:
       com.aws.cloudformation.Context:
         why: SMTP credentials for the Proxmox host's alert mail (port 25 is blocked there, so it relays through SES).

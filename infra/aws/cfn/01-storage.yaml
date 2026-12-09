@@ -85,6 +85,8 @@ Resources:
 
   BackupsBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Bucket: !Ref BackupsBucket
       PolicyDocument:
@@ -147,6 +149,8 @@ Resources:
 
   EvidenceVaultBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Bucket: !Ref EvidenceVaultBucket
       PolicyDocument:
@@ -206,6 +210,8 @@ Resources:
 
   AuditLogBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Bucket: !Ref AuditLogBucket
       PolicyDocument:
