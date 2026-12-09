@@ -107,6 +107,30 @@ steps:
       - event: push
         branch: main
 
+  # Keep the host's deploy.env (the fallback cache used when AWS is unreachable) in step with what was
+  # just deployed. Runs only after a successful deploy. If .env already equals the cache (ENV_SOURCE=file,
+  # or SSM fell back to the cache) it does nothing. Otherwise the old cache is copied to
+  # /home/joe/sunshine-ledger/deploy-env-backups/ (last 10 kept) and overwritten in place (a single-file
+  # bind mount cannot be renamed over). The cache is plain KEY=value, sorted, without the old comments.
+  - name: refresh-env-cache
+    image: docker:27-cli
+    depends_on: [deploy]
+    volumes:
+      - /home/joe/sunshine-ledger/deploy.env:/run/secrets/deploy.env
+      - /home/joe/sunshine-ledger/deploy-env-backups:/run/backups
+    commands:
+      - |
+        if cmp -s .env /run/secrets/deploy.env; then echo "deploy.env cache already matches the deployed .env"; exit 0; fi
+        grep -q '^NEXT_PUBLIC_API_URL=https://' .env || { echo "ERROR: .env looks wrong; cache not refreshed" >&2; exit 1; }
+        ts=$(date -u +%Y%m%dT%H%M%SZ)
+        cp -p /run/secrets/deploy.env "/run/backups/deploy.env.$ts"
+        cat .env > /run/secrets/deploy.env
+        ls -1t /run/backups | tail -n +11 | while read -r f; do rm -f "/run/backups/$f"; done
+        echo "deploy.env cache refreshed from the deployed .env (previous copy: deploy-env-backups/deploy.env.$ts)"
+    when:
+      - event: push
+        branch: main
+
 services:
   - name: postgres
     image: postgis/postgis:16-3.4
