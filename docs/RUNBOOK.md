@@ -53,6 +53,12 @@ happens -- don't also run `deploy.sh` by hand. Requirements, all one-time:
     file `deploy.env`, which is only a cache now, so after a `set` also update it
     (or run `ssm-diff` to see what is stale). `ENV_SOURCE: file` restores the old
     behaviour (rollback = one line).
+    After every successful deploy the `refresh-env-cache` step rewrites the host
+    `deploy.env` from the deployed `.env` (sorted `KEY=value`, comments dropped),
+    first saving the old file in `/home/joe/sunshine-ledger/deploy-env-backups/`
+    (last 10 kept). The two Woodpecker secrets are scoped to this repo's deploy
+    step only (changed 2026-12-09); rotate the IAM key for
+    `sunshine-ledger-config-reader` by 2027-12-09.
   Values are never printed. `scripts/test-sync-env.sh` checks the script against
   a fake server.
 - The repo marked **Trusted → volumes** in Woodpecker's repo settings
