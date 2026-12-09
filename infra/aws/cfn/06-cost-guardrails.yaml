@@ -1,0 +1,47 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Sunshine Ledger cost anomaly detection: a by-service monitor with a daily email. The monthly budget and its
+  stop-standby action are in 07-budget-guardrails.yaml (create-only: CloudFormation cannot import budgets).
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    why: The project has a hard monthly spend limit set in AWS Settings; these are the early warnings and the one automatic action below it.
+    must:
+      - Cost-allocation tags cannot be activated from a linked project account, so the anomaly monitor is by service.
+      - The $100 AWS gate (30 days under $100) is measured from Cost Explorer, not from this budget.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Default: admin@bernalfieldworks.com
+  AnomalyThresholdUsd:
+    Type: Number
+    Default: 5
+    MinValue: 1
+
+Resources:
+  ServiceAnomalyMonitor:
+    Type: AWS::CE::AnomalyMonitor
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      MonitorName: sunshine-ledger-services
+      MonitorType: DIMENSIONAL
+      MonitorDimension: SERVICE
+
+  DailyAnomalySubscription:
+    Type: AWS::CE::AnomalySubscription
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      SubscriptionName: sunshine-ledger-daily-5usd
+      Frequency: DAILY
+      MonitorArnList:
+        - !Ref ServiceAnomalyMonitor
+      Subscribers:
+        - Type: EMAIL
+          Address: !Ref AlertEmail
+      ThresholdExpression: !Sub |
+        {"Dimensions":{"Key":"ANOMALY_TOTAL_IMPACT_ABSOLUTE","MatchOptions":["GREATER_THAN_OR_EQUAL"],"Values":["${AnomalyThresholdUsd}"]}}

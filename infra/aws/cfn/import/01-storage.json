@@ -1,0 +1,8 @@
+[
+  {"ResourceType":"AWS::S3::Bucket","LogicalResourceId":"BackupsBucket","ResourceIdentifier":{"BucketName":"sunshine-ledger-backups-${ACCOUNT}"}},
+  {"ResourceType":"AWS::S3::BucketPolicy","LogicalResourceId":"BackupsBucketPolicy","ResourceIdentifier":{"Bucket":"sunshine-ledger-backups-${ACCOUNT}"}},
+  {"ResourceType":"AWS::S3::Bucket","LogicalResourceId":"EvidenceVaultBucket","ResourceIdentifier":{"BucketName":"sunshine-ledger-evidence-${ACCOUNT}-${REGION}-an"}},
+  {"ResourceType":"AWS::S3::BucketPolicy","LogicalResourceId":"EvidenceVaultBucketPolicy","ResourceIdentifier":{"Bucket":"sunshine-ledger-evidence-${ACCOUNT}-${REGION}-an"}},
+  {"ResourceType":"AWS::S3::Bucket","LogicalResourceId":"AuditLogBucket","ResourceIdentifier":{"BucketName":"sunshine-ledger-cloudtrail-${ACCOUNT}"}},
+  {"ResourceType":"AWS::S3::BucketPolicy","LogicalResourceId":"AuditLogBucketPolicy","ResourceIdentifier":{"Bucket":"sunshine-ledger-cloudtrail-${ACCOUNT}"}}
+]

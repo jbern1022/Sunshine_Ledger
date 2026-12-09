@@ -1,0 +1,58 @@
+[
+ {
+  "ResourceType": "AWS::S3::Bucket",
+  "LogicalResourceId": "StatusBucket",
+  "ResourceIdentifier": {
+   "BucketName": "sunshine-ledger-status-${ACCOUNT}-${REGION}-an"
+  }
+ },
+ {
+  "ResourceType": "AWS::S3::BucketPolicy",
+  "LogicalResourceId": "StatusBucketPolicy",
+  "ResourceIdentifier": {
+   "Bucket": "sunshine-ledger-status-${ACCOUNT}-${REGION}-an"
+  }
+ },
+ {
+  "ResourceType": "AWS::CloudFront::OriginAccessControl",
+  "LogicalResourceId": "StatusOriginAccessControl",
+  "ResourceIdentifier": {
+   "Id": "E2LI5V0PVUZKA7"
+  }
+ },
+ {
+  "ResourceType": "AWS::CloudFront::Distribution",
+  "LogicalResourceId": "StatusDistribution",
+  "ResourceIdentifier": {
+   "Id": "E2MNTAQTILKVAI"
+  }
+ },
+ {
+  "ResourceType": "AWS::IAM::Role",
+  "LogicalResourceId": "StatusPublisherRole",
+  "ResourceIdentifier": {
+   "RoleName": "sunshine-ledger-status-publisher-role"
+  }
+ },
+ {
+  "ResourceType": "AWS::Logs::LogGroup",
+  "LogicalResourceId": "StatusPublisherLogGroup",
+  "ResourceIdentifier": {
+   "LogGroupName": "/aws/lambda/sunshine-ledger-status-publisher"
+  }
+ },
+ {
+  "ResourceType": "AWS::Lambda::Function",
+  "LogicalResourceId": "StatusPublisherFunction",
+  "ResourceIdentifier": {
+   "FunctionName": "sunshine-ledger-status-publisher"
+  }
+ },
+ {
+  "ResourceType": "AWS::Events::Rule",
+  "LogicalResourceId": "StatusPublisherRule",
+  "ResourceIdentifier": {
+   "Arn": "arn:aws:events:${REGION}:${ACCOUNT}:rule/sunshine-ledger-status-publisher-every-15-min"
+  }
+ }
+]
