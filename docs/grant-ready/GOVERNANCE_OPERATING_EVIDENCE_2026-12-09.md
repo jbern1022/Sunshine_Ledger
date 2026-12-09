@@ -9,7 +9,7 @@ Sunshine Ledger is currently run by one person. Every role below is Joe Bernal (
 | Function | Owner | Backstop / evidence |
 |---|---|---|
 | Ingestion (nightly) | Joe Bernal | Nightly run log; change detection; public status page |
-| Corrections | Joe Bernal | Corrections process spec (Notion draft) [confirm where published corrections live before submitting] |
+| Corrections | Joe Bernal | Public corrections log https://sunshineledger.josephbernal.com/corrections (RSS: /corrections/feed.xml; each bill page lists its own); process in /methodology#corrections |
 | Incidents | Joe Bernal | docs/RUNBOOK.md incident log; uptime alarm emails to the admin mailbox |
 | Backups | Joe Bernal | Nightly dump to S3 (versioned, 30-day expiry); weekly standby refresh restores the latest dump and checks entity/claim counts |
 | AWS account and spend | Joe Bernal | Budget alerts; Cost Anomaly Detection; CloudTrail (multi-region, log validation) |
