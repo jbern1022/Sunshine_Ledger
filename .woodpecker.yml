@@ -58,6 +58,7 @@ steps:
       - bash scripts/test-run-ingestion-retry.sh
       - bash scripts/test-evidence-sync.sh
       - python3 -m unittest infra/aws/status/test_lambda_function.py
+      - apt-get update -qq && apt-get install -y -qq jq >/dev/null && bash scripts/test-env-from-ssm.sh
     when:
       - event: push
       - event: pull_request
@@ -70,13 +71,37 @@ steps:
       - /home/joe/sunshine-ledger/deploy.env:/run/secrets/deploy.env:ro
     environment:
       DEPLOY_DOCKER_CONTEXT: default
+      # Where the production .env comes from (docs/SSM_SECRETS_DESIGN.md):
+      #   file       -- the host's deploy.env (the original behaviour)
+      #   ssm-check  -- deploy from the host file, but also read SSM and report any key that differs
+      #   ssm        -- build .env from SSM; fall back to the host file (with a warning) if SSM fails
+      ENV_SOURCE: file
+      AWS_REGION: us-east-2
+      # Read-only IAM user sunshine-ledger-config-reader. Only this step references these secrets.
+      AWS_ACCESS_KEY_ID:
+        from_secret: aws_config_reader_id
+      AWS_SECRET_ACCESS_KEY:
+        from_secret: aws_config_reader_secret
     commands:
-      - apk add --no-cache bash curl
+      - apk add --no-cache bash curl aws-cli jq coreutils
       # docker-compose.yml loads `env_file: .env` from the repo directory for
       # the containers themselves, so --env-file alone isn't enough: put the
       # host copy where compose expects it. The workspace is deleted when
       # the pipeline ends.
       - install -m 600 /run/secrets/deploy.env .env
+      - |
+        case "$ENV_SOURCE" in
+          file) ;;
+          ssm-check)
+            bash scripts/env-from-ssm.sh /tmp/ssm.env --compare /run/secrets/deploy.env \
+              || echo "WARNING: ssm-check failed or found differences; deploying from the host file"
+            ;;
+          ssm)
+            if bash scripts/env-from-ssm.sh /tmp/ssm.env; then install -m 600 /tmp/ssm.env .env
+            else echo "WARNING: SSM unavailable; deploying from the cached host file"; fi
+            ;;
+          *) echo "ERROR: unknown ENV_SOURCE=$ENV_SOURCE" >&2; exit 1 ;;
+        esac
       - ./scripts/deploy.sh
     when:
       - event: push
