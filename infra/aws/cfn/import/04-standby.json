@@ -1,0 +1,14 @@
+[
+ {"ResourceType":"AWS::EC2::SecurityGroup","LogicalResourceId":"StandbySecurityGroup","ResourceIdentifier":{"Id":"sg-0001d6d3d507228a1"}},
+ {"ResourceType":"AWS::IAM::Role","LogicalResourceId":"StandbyRole","ResourceIdentifier":{"RoleName":"sunshine-ledger-standby"}},
+ {"ResourceType":"AWS::IAM::InstanceProfile","LogicalResourceId":"StandbyInstanceProfile","ResourceIdentifier":{"InstanceProfileName":"sunshine-ledger-standby"}},
+ {"ResourceType":"AWS::EC2::Instance","LogicalResourceId":"StandbyInstance","ResourceIdentifier":{"InstanceId":"i-03091be8f8e6ee682"}},
+ {"ResourceType":"AWS::IAM::Role","LogicalResourceId":"StandbyControlRole","ResourceIdentifier":{"RoleName":"sunshine-ledger-standby-control"}},
+ {"ResourceType":"AWS::IAM::Role","LogicalResourceId":"StandbySchedulerRole","ResourceIdentifier":{"RoleName":"sunshine-ledger-standby-scheduler"}},
+ {"ResourceType":"AWS::Logs::LogGroup","LogicalResourceId":"StandbyControlLogGroup","ResourceIdentifier":{"LogGroupName":"/aws/lambda/sunshine-ledger-standby-control"}},
+ {"ResourceType":"AWS::Lambda::Function","LogicalResourceId":"StandbyControlFunction","ResourceIdentifier":{"FunctionName":"sunshine-ledger-standby-control"}},
+ {"ResourceType":"AWS::Lambda::Permission","LogicalResourceId":"AlertsInvokeControlPermission","ResourceIdentifier":{"Id":"sns-uptime-alerts"}},
+ {"ResourceType":"AWS::SNS::Subscription","LogicalResourceId":"AlertsToControlSubscription","ResourceIdentifier":{"Arn":"arn:aws:sns:${REGION}:${ACCOUNT}:sunshine-ledger-uptime-alerts:ae8f9bb4-2cfe-4be7-851a-db513ad652cc"}},
+ {"ResourceType":"AWS::Scheduler::Schedule","LogicalResourceId":"WeeklyRefreshSchedule","ResourceIdentifier":{"Name":"sunshine-standby-weekly-refresh"}},
+ {"ResourceType":"AWS::IAM::Role","LogicalResourceId":"BudgetStopStandbyRole","ResourceIdentifier":{"RoleName":"sunshine-ledger-budget-stop-standby"}}
+]

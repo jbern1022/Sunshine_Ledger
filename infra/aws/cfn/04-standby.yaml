@@ -33,9 +33,13 @@ Parameters:
     Type: AWS::EC2::Subnet::Id
     Description: Subnet for the standby; it needs outbound internet for the tunnel, SSM and S3.
   ImageId:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
-    Description: Canonical Ubuntu 24.04 amd64, resolved when the stack is created or updated.
+    Type: AWS::EC2::Image::Id
+    Default: ami-09cdee81def788c75
+    Description: >-
+      Pinned to the AMI the live standby was built from (Canonical Ubuntu 24.04 amd64, us-east-2). It is pinned
+      on purpose: changing ImageId replaces the instance. To move to a newer image deliberately, look it up with
+      `aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id`,
+      pass that value, and do it with automation=disabled (see the instance note).
   InstanceType:
     Type: String
     Default: t3a.medium

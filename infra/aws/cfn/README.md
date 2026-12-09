@@ -75,7 +75,18 @@ AWS_PROFILE=sunshine-ledger AWS_REGION=us-east-2 ./import-dryrun.sh sunshine-led
   sunshine-ledger-cfn-artifacts-<account>`), and fill placeholders (the helper does; manual change sets must too).
   Set the standby tag `automation=disabled` before and **remove it after** (done). Before/after snapshots of every
   resource were identical apart from CloudFormation's own tags and the uptime-alerts topic policy's statement ID
-  and version string (same permissions). Stacks 4 to 6 are not imported yet.
+  and version string (same permissions). 
+* **Stack 4 is IMPORTED too (2026-12-09)**: `sunshine-ledger-standby` (standby instance, SG, four roles, instance
+  profile, control Lambda + log group, SNS-to-Lambda subscription, weekly refresh schedule). Pass the live VPC and
+  subnet (`import/04-parameters.json`). Lessons: `AWS::Lambda::Permission` is not importable (dropped for the
+  import, added by the follow-up update; the original `sns-uptime-alerts` statement stays, so there are now two
+  equivalent invoke statements, which is harmless); `drop-resources.py` also strips a `DependsOn` on a dropped
+  resource; `ImageId` is now **pinned** to the live AMI (`ami-09cdee81def788c75`) because the old SSM "latest
+  Ubuntu" default would plan an instance replacement on the next update. **Known mismatch:** the live instance's
+  first-boot UserData clones `feat/pilot-light-standby`, while the template clones `${StandbyGitRef}` (`main`). The
+  import left the live UserData untouched (hash identical before and after) and it only runs on first boot, so
+  nothing changes now, but a rebuilt instance would follow the template. Safeguards used: `automation=disabled` set
+  before and removed after (verified). Stacks 5 and 6 are not imported yet.
 * **Stack 1 dry run passed on 2026-12-09:** all six resources show `Import`, no replacement, no property
   differences. Nothing was executed.
 * An import change set **cannot add `Outputs`**, so the script strips them. After the real import, run a normal

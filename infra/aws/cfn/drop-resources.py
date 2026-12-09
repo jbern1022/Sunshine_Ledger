@@ -11,7 +11,9 @@ for l in L:
     if in_res and re.match(r'^[A-Za-z]', l): in_res = False; skipping = False
     m = re.match(r'^  ([A-Za-z0-9]+):\s*$', l) if in_res else None
     if m: skipping = m.group(1) in drop
-    if not skipping: keep.append(l)
+    if not skipping:
+        if re.match(r'^\s+DependsOn:\s*(%s)\s*$' % '|'.join(map(re.escape, drop)), l): continue  # single dependency on a dropped resource
+        keep.append(l)
 open(out_tpl, 'w').write('\n'.join(keep))
 j = [r for r in json.load(open(ids)) if r['LogicalResourceId'] not in drop]
 json.dump(j, open(out_ids, 'w'), indent=1)

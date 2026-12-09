@@ -101,3 +101,17 @@ schedule, rule, subscriptions, topics): identical except CloudFormation tags and
 Sid/Version/Id (same permissions). One failed attempt: a change set created with unfilled `${ACCOUNT}` placeholders
 FAILED validation and was discarded without effect.
 
+
+
+## Stack 4 real import (2026-12-09)
+
+`sunshine-ledger-standby` imported into Sunshine after a clean dry run (11 `Import`, no replacement; the Lambda
+permission dropped, as that type is not importable). Preconditions checked: instance stopped, `standby-mode=refresh`,
+alarm OK, control Lambda code identical to the repo, config and env vars matching. Pinned `ImageId` to the live AMI.
+`automation=disabled` set for the duration and removed afterwards (verified). Completing UPDATE: one `Add` (the
+Lambda permission), instance untouched. Before/after snapshots of instance (type, AMI, subnet, SGs, profile, IMDS,
+volumes, termination protection, shutdown behaviour, UserData hash, tags), SG, volume, four roles + policies,
+instance profile, log group, function config, subscription and schedule: identical apart from CloudFormation's own
+tags and the second (equivalent) Lambda invoke statement. Known mismatch: live UserData clones
+`feat/pilot-light-standby`, the template uses the `StandbyGitRef` parameter (`main`).
+\n

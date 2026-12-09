@@ -34,7 +34,7 @@ cleanup() {
 trap 'cleanup; rm -rf "$TMP"' EXIT
 aws cloudformation create-change-set --stack-name "$STACK" --change-set-name "$CS" --change-set-type IMPORT \
   --resources-to-import "file://$TMP/ids.json" --template-body "file://$TMP/t.yaml" \
-  --capabilities CAPABILITY_NAMED_IAM >/dev/null
+  --capabilities CAPABILITY_NAMED_IAM ${CFN_PARAMETERS:+--parameters "$CFN_PARAMETERS"} >/dev/null
 for _ in $(seq 1 40); do
   st=$(aws cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$CS" --query Status --output text)
   [ "$st" = CREATE_COMPLETE ] || [ "$st" = FAILED ] && break; sleep 3

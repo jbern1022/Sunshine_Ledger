@@ -1,0 +1,4 @@
+[
+ {"ParameterKey":"VpcId","ParameterValue":"vpc-09b2f9ff27086e529"},
+ {"ParameterKey":"SubnetId","ParameterValue":"subnet-0aba1be2f5d633ab3"}
+]
