@@ -1,0 +1,8 @@
+[
+  {"ResourceType":"AWS::KMS::Key","LogicalResourceId":"EvidenceSigningKey","ResourceIdentifier":{"KeyId":"${KMS_KEY_ID}"}},
+  {"ResourceType":"AWS::KMS::Alias","LogicalResourceId":"EvidenceSigningKeyAlias","ResourceIdentifier":{"AliasName":"alias/sunshine-ledger-evidence-signing"}},
+  {"ResourceType":"AWS::CloudTrail::Trail","LogicalResourceId":"AuditTrail","ResourceIdentifier":{"TrailName":"sunshine-ledger-audit"}},
+  {"ResourceType":"AWS::IAM::User","LogicalResourceId":"BackupWriterUser","ResourceIdentifier":{"UserName":"sunshine-ledger-backup-writer"}},
+  {"ResourceType":"AWS::IAM::User","LogicalResourceId":"CognitoBackendDevUser","ResourceIdentifier":{"UserName":"sunshine-ledger-cognito-backend-dev"}},
+  {"ResourceType":"AWS::IAM::User","LogicalResourceId":"OmenAlertsSmtpUser","ResourceIdentifier":{"UserName":"ses-smtp-omen-alerts"}}
+]

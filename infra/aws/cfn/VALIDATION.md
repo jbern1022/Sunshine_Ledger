@@ -80,3 +80,12 @@ encryption, lifecycle, Object Lock and public-access settings were compared befo
 the order of two keys inside one CloudTrail bucket policy condition (semantically the same). CloudTrail still
 delivering, `sunshine-ledger-api-down` OK, latest nightly dump present. Drift detection was not run.
 
+## Stack 2 real import (2026-12-09)
+
+`sunshine-ledger-security` imported into Sunshine (269314582841) after a clean dry run (six `Import`, no
+replacement): KMS key and alias, CloudTrail trail, three IAM users. The template's key policy was checked against
+the live one first (identical default policy). Before/after snapshots: KMS key, policy, aliases and tags
+identical; the three users' inline policies, attached policies, groups and the three active access keys identical;
+the trail unchanged apart from CloudFormation's added `aws:cloudformation:*` tags and a re-ordered event selector.
+Trail still logging, no delivery error. Outputs restored by a second update with no resource changes.
+

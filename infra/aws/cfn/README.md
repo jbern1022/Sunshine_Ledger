@@ -59,7 +59,13 @@ AWS_PROFILE=sunshine-ledger AWS_REGION=us-east-2 ./import-dryrun.sh sunshine-led
   second update that restored the Outputs (no resource changes). The import re-applied the template's
   bucket policies: configuration of all three buckets was identical before and after except key order inside one
   CloudTrail-bucket policy condition (same keys and values). Trail delivery, the alarm and nightly backups were
-  unaffected. Stacks 2 to 6 are not imported yet.
+  unaffected.
+* **Stack 2 is IMPORTED too (2026-12-09)**: `sunshine-ledger-security` (KMS key + alias, CloudTrail trail, three
+  IAM users), same procedure (dry run, import, restore Outputs). Run the dry run with
+  `KMS_KEY_ID=<key id> ./import-dryrun.sh sunshine-ledger-security 02-security-audit.yaml import/02-security-audit.json`.
+  Before/after comparison: key + policy, all three users' inline policies, attached policies and access keys
+  identical; the trail only gained CloudFormation's own tags and one event selector changed position. Stacks 3 to 6
+  are not imported yet.
 * **Stack 1 dry run passed on 2026-12-09:** all six resources show `Import`, no replacement, no property
   differences. Nothing was executed.
 * An import change set **cannot add `Outputs`**, so the script strips them. After the real import, run a normal
