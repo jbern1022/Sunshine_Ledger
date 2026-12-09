@@ -115,3 +115,14 @@ instance profile, log group, function config, subscription and schedule: identic
 tags and the second (equivalent) Lambda invoke statement. Known mismatch: live UserData clones
 `feat/pilot-light-standby`, the template uses the `StandbyGitRef` parameter (`main`).
 \n
+
+## Stack 5 real import (2026-12-09)
+
+`sunshine-ledger-status` imported into Sunshine after a clean dry run (8 `Import`; the Lambda permission dropped, as
+that type is not importable). Preconditions: Lambda code identical to the repo, config matching, live distribution
+config matching the template. Completing UPDATE: one `Add` (the Lambda permission). Before/after: distribution
+config and tags, OAC, role, log group, function config, rule and targets identical; bucket, function and tags differ
+only by CloudFormation's own tags; Lambda policy gained the permission statement. The public status page returned
+200 before, during and after and its `generated_at` kept advancing. No standby tag was needed (nothing here touches
+the alarm or the standby).
+

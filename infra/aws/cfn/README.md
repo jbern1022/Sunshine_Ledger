@@ -86,7 +86,12 @@ AWS_PROFILE=sunshine-ledger AWS_REGION=us-east-2 ./import-dryrun.sh sunshine-led
   first-boot UserData clones `feat/pilot-light-standby`, while the template clones `${StandbyGitRef}` (`main`). The
   import left the live UserData untouched (hash identical before and after) and it only runs on first boot, so
   nothing changes now, but a rebuilt instance would follow the template. Safeguards used: `automation=disabled` set
-  before and removed after (verified). Stacks 5 and 6 are not imported yet.
+  before and removed after (verified). 
+* **Stack 5 is IMPORTED too (2026-12-09)**: `sunshine-ledger-status` (status bucket + policy, CloudFront OAC and
+  distribution, publisher role, log group, Lambda, 15-minute rule). `AWS::Lambda::Permission` dropped for the import
+  and added by the follow-up update (exactly one `Add`). The CloudFront distribution and OAC configs were identical
+  before and after, the public page kept answering 200 throughout and kept refreshing. Identifier keys: distribution
+  and OAC use `Id`; the rule uses `Arn`. Stack 6 is not imported yet.
 * **Stack 1 dry run passed on 2026-12-09:** all six resources show `Import`, no replacement, no property
   differences. Nothing was executed.
 * An import change set **cannot add `Outputs`**, so the script strips them. After the real import, run a normal
