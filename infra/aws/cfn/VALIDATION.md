@@ -71,3 +71,12 @@ Not executed; the change set and the empty review stack were deleted and the buc
 All six templates also pass `aws cloudformation validate-template` after adding `Retain` policies to every
 resource. (`cfn-lint` was not available on this machine for the re-check, so re-run it before merging.)
 
+## Stack 1 real import (2026-12-09)
+
+`sunshine-ledger-storage` imported into Sunshine (269314582841): change set reviewed (six `Import`, no
+replacement), executed, stack `IMPORT_COMPLETE`. A second UPDATE change set (no resource changes) restored the
+Outputs; the five `sunshine-ledger-storage-*` exports now exist for stacks 2 and 4. Bucket policy, versioning,
+encryption, lifecycle, Object Lock and public-access settings were compared before and after: identical, except
+the order of two keys inside one CloudTrail bucket policy condition (semantically the same). CloudTrail still
+delivering, `sunshine-ledger-api-down` OK, latest nightly dump present. Drift detection was not run.
+

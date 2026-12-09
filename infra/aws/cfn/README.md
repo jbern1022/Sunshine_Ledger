@@ -55,6 +55,11 @@ then deletes the change set and the empty review stack. It never executes anythi
 AWS_PROFILE=sunshine-ledger AWS_REGION=us-east-2 ./import-dryrun.sh sunshine-ledger-storage 01-storage.yaml import/01-storage.json
 ```
 
+* **Stack 1 is IMPORTED in the live Sunshine account (2026-12-09)**: `sunshine-ledger-storage`, import then a
+  second update that restored the Outputs (no resource changes). The import re-applied the template's
+  bucket policies: configuration of all three buckets was identical before and after except key order inside one
+  CloudTrail-bucket policy condition (same keys and values). Trail delivery, the alarm and nightly backups were
+  unaffected. Stacks 2 to 6 are not imported yet.
 * **Stack 1 dry run passed on 2026-12-09:** all six resources show `Import`, no replacement, no property
   differences. Nothing was executed.
 * An import change set **cannot add `Outputs`**, so the script strips them. After the real import, run a normal
