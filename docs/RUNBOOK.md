@@ -836,6 +836,19 @@ aws ec2 delete-tags --resources $ID --tags Key=automation
 aws ssm start-session --target $ID      # then: sudo journalctl -u sunshine-standby
 ```
 
+**Lab rehearsal 2026-12-02 (alarm chain only, not a game day).** The stacks
+were built from scratch in a separate test account and the Route 53 check was
+failed on purpose. Times from CloudWatch alarm history and the control
+Lambda's logs (UTC): alarm ALARM 03:31:58; Lambda retagged the instance
+`failover` and started it 03:32:10 (12 s later); check restored, alarm OK
+03:36:58; Lambda stopped it and retagged `refresh` at 03:47:46 (10 min 48 s
+after OK, which includes the 10-minute wait). The failure was injected at about
+03:20, so detection to start was about 12 minutes. **Not tested:** the
+restore, the read-only site and the tunnel join. That test instance had no
+Docker or `sunshine-standby` service, so only the alarm, Lambda, start and
+stop path was proven. The real game day (`docs/GAME_DAY_2026-12-06.md`) has
+not been run yet.
+
 **Incident 2026-11-26 (false failover, ~5 h).** While the uptime bridge was being switched to the
 string-match check, its `CHECK_NAME` was also renamed (`sunshine-ledger-api-home`), so it published the
 metric under a dimension the alarm does not watch. The alarm (dimension `Check=sunshine-ledger-api`) got
