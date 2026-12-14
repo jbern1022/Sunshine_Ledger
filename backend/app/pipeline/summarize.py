@@ -72,6 +72,8 @@ def prompt_version_for(kind: str, level: str | None = None) -> str:
 # generated_by for a plain restatement of an item's title, written by a rule
 # when the model twice broke the wording rules. Not an AI summary.
 ITEM_FALLBACK_GENERATED_BY = "rule:item_title"
+# A person wrote or rewrote this text. The pipeline never overwrites it.
+REVIEWED_GENERATED_BY = "manual_review"
 
 # Summary fields a cheaper model may write when one is configured.
 # "who_it_affects" is deliberately absent: on a 3B model it fell back to
@@ -652,8 +654,17 @@ def summarize_and_store(db: Session, entity: Entity, bill_text: str, primary_sou
             fallback_fields.add("what_it_does")
     input_hash = summary_input_hash(bill_text, model=client.model, fast_model=fast_model, prompt_version=version)
 
+    reviewed = set(
+        db.execute(
+            select(Claim.claim_type).where(
+                Claim.bill_entity_id == entity.id, Claim.generated_by == REVIEWED_GENERATED_BY
+            )
+        ).scalars()
+    )
     claims = []
     for claim_type, text in summaries.items():
+        if claim_type in reviewed:
+            continue  # a person wrote it: never overwrite, never add a model copy beside it
         text = strip_preamble(text)
         # Attribute each claim to the model that actually wrote it -- with
         # routing on, the two fields can come from different models, and

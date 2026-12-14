@@ -42,6 +42,7 @@ from app.pipeline.summarize import (
     has_no_substance,
     prompt_version_for,
     summarize_and_store,
+    REVIEWED_GENERATED_BY,
     summary_input_hash,
 )
 
@@ -145,7 +146,10 @@ def select_bills_needing_summary(
                     if c.claim_type == "what_it_does"
                     and (c.generated_by.startswith("llm:") or c.generated_by == ITEM_FALLBACK_GENERATED_BY)
                 ]
-            if llm_claims and all(c.input_hash == expected for c in llm_claims):
+            reviewed_only = kind != "legislation" and not llm_claims and any(
+                c.claim_type == "what_it_does" and c.generated_by == REVIEWED_GENERATED_BY for c in entity.claims
+            )
+            if reviewed_only or (llm_claims and all(c.input_hash == expected for c in llm_claims)):
                 skipped += 1
                 continue
 

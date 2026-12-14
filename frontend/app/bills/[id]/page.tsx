@@ -78,6 +78,9 @@ export default async function BillPage({ params, searchParams }: Props) {
         .map((c) => c.generated_by.slice("llm:".length)),
     ),
   );
+  const summaryReviewed = bill.claims.some(
+    (c) => c.claim_type === "what_it_does" && c.generated_by === "manual_review",
+  );
   // State bills come from LegiScan, which records votes and amendments; the
   // city sources don't (yet), so an empty list means different things.
   const isStateBill = bill.source_system === "legiscan";
@@ -390,6 +393,18 @@ export default async function BillPage({ params, searchParams }: Props) {
             ))}
           </ul>
         </section>
+      )}
+
+      {summaryReviewed && (
+        <p className="mt-6 border-t border-slate-200 pt-3 text-[11px] leading-relaxed text-slate-500">
+          {tRich("bill.reviewedNote", {
+            link: (
+              <Link href="/corrections" className="underline hover:text-slate-600">
+                {t("bill.reviewedNote.link")}
+              </Link>
+            ),
+          })}
+        </p>
       )}
 
       {summaryModels.length > 0 && (
