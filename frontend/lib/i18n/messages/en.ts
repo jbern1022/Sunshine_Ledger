@@ -213,6 +213,9 @@ export const en = {
   "bill.aiNote":
     "The plain-language summaries above were written by an AI model ({models}) from the sources listed here, and are published without a human reviewing each one. They can be wrong or incomplete — the linked source is the authority. See {link}.",
   "bill.aiNote.link": "how this works",
+  "bill.reviewedNote":
+    "The “What it does” summary was rewritten with AI help, checked against the bill and approved by a person. See {link}.",
+  "bill.reviewedNote.link": "what changed",
   "bill.fullText": "Full bill text",
   "bill.readOriginal": "Read the original bill ↗",
   "bill.miamiNoText":

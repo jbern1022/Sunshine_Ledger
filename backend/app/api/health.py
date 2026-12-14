@@ -12,7 +12,7 @@ from app.db import get_db
 from app.federal.policy import eligible_for_generation
 from app.models import Bill, Claim, Entity, Source
 from app.pipeline.item_kind import item_kind
-from app.pipeline.summarize import ITEM_FALLBACK_GENERATED_BY, has_no_substance
+from app.pipeline.summarize import ITEM_FALLBACK_GENERATED_BY, REVIEWED_GENERATED_BY, has_no_substance
 
 router = APIRouter(tags=["health"])
 
@@ -41,7 +41,7 @@ def count_stuck_without_summary(db: Session, *, cutoff: dt.datetime) -> int:
     def claim_exists(condition):
         return select(Claim.id).where(Claim.bill_entity_id == Entity.id, condition).exists()
 
-    has_llm = claim_exists(Claim.generated_by.like("llm:%"))
+    has_llm = claim_exists(Claim.generated_by.like("llm:%") | (Claim.generated_by == REVIEWED_GENERATED_BY))
     has_fallback = claim_exists(Claim.generated_by == ITEM_FALLBACK_GENERATED_BY)
     rows = db.execute(
         select(Entity.name, Entity.attributes["item_type"].as_string(), has_fallback)

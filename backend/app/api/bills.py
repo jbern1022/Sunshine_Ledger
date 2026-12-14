@@ -31,6 +31,7 @@ from app.pipeline.effective_date import effective_clause, provision_dates
 from app.pipeline.item_kind import item_kind
 from app.pipeline.topic_tagging import set_bill_tag_active
 from app.api.staff_excerpt import staff_excerpt
+from app.pipeline.summarize import REVIEWED_GENERATED_BY
 from app.schemas.bill import (
     ActionOut,
     AmendmentOut,
@@ -65,7 +66,8 @@ router = APIRouter(prefix="/bills", tags=["bills"])
 
 
 def _what_it_does(claims: list[Claim]) -> str | None:
-    for claim in claims:
+    # A person-reviewed summary wins over any model one.
+    for claim in sorted(claims, key=lambda c: c.generated_by != REVIEWED_GENERATED_BY):
         if claim.claim_type == "what_it_does":
             return claim.claim_text
     return None
