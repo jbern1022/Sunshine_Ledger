@@ -129,7 +129,7 @@ def test_ambiguity_needs_a_verified_quote():
 @pytest.mark.parametrize("reason,quote", [
     ("undefined_term", "A qualifying development must include affordable units."),
     ("agency_rules", "The Department of Revenue shall adopt rules to administer this section."),
-    ("future_event", "Beginning January 1, 2028, the exemption applies to new construction."),
+    ("future_event", "The exemption applies after the governor declares an emergency."),
     ("future_event", "Upon the effective date of the federal waiver, the agency shall implement the program."),
     ("local_option", "A county may, by ordinance, exempt such property."),
     ("local_option", "A municipality may elect to participate in the program."),
@@ -187,3 +187,33 @@ def test_review_tier():
     reg = {**REGISTRY, "units": Attribute("units", "Units", NUMBER, "How many units?")}
     num = validate({**GOOD, "excludes": [], "requires": [{"attr": "units", "op": "gte", "values": [70], "from": {"kind": "condition", "index": 0}}]}, exceptions=0, registry=reg)
     assert C.review_tier(num, reg) == "needs_review"
+
+
+# Hand-check 2026-12-13 (6j5J3C7cHJR3p82p): 8 of 9 stored reasons were wrong.
+# These are those quotes. A term the quote sends to another provision is not
+# undefined, and a date the bill states is not an open future event.
+@pytest.mark.parametrize("reason,quote", [
+    ("undefined_term", "a taxing authority may elect not to exempt property under sub-subparagraph (d)1.a. located in a county specified pursuant to subparagraph 2."),
+    ("undefined_term", "the Early Steps Program established in ss. 391.301 391.308"),
+    ("undefined_term", "Child Protection Teams and sexual abuse treatment programs established under s. 39.303"),
+    ("undefined_term", "The agency shall implement the approved waiver amendment subject to any limitations provided in the General Appropriations Act."),
+    ("undefined_term", "a completed one page form certifying that the prescription drug is medically necessary as defined in s. 627.732(2)."),
+    ("future_event", "Effective January 1, 2026, section 391.055, Florida Statutes, is repealed."),
+    ("future_event", "Effective January 1, 2026, subsections (8) through (11) of section 391.026, Florida Statutes, as amended by this act, are repealed."),
+    ("future_event", "Each insurer shall disclose in every policy issued or renewed in this state on or after January 1, 2027, that any amount paid must be applied."),
+])
+def test_reasons_that_failed_the_hand_check_are_not_shown(reason, quote):
+    out = validate({**GOOD, "ambiguous": {"reason": reason, "question": "Who?", "quote": quote}}, entry_quotes={quote})
+    assert out["ambiguous"] is None
+    # still recorded as unmapped, so the mapping stays held for review
+    assert out["unmapped"][-1]["kind"] == "ambiguity"
+    assert C.review_tier(out) == "needs_review"
+
+
+@pytest.mark.parametrize("quote", [
+    "Upon certification by the department after January 1, 2027, the program applies.",
+    "Once the federal waiver is approved, but not before July 1, 2027, the agency shall enroll recipients.",
+])
+def test_a_future_event_is_kept_when_more_than_a_date_is_open(quote):
+    amb = {"reason": "future_event", "question": "When?", "quote": quote}
+    assert validate({**GOOD, "ambiguous": amb}, entry_quotes={quote})["ambiguous"] == amb

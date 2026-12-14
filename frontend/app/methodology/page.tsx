@@ -127,7 +127,8 @@ export default function MethodologyPage() {
           is <span className="font-medium">Text Is Ambiguous Here</span> with the reason: a term the bill
           doesn&apos;t define, details left to rules an agency hasn&apos;t written, a future date or event, a choice
           left to counties or cities, or another law the bill points to. The reason is only shown with the exact line
-          of the bill that shows it; if that line doesn&apos;t, the reason isn&apos;t shown.
+          of the bill that shows it; if that line doesn&apos;t, the reason isn&apos;t shown. A date the bill
+          states, or a term it sends you to another section or act to define, doesn&apos;t count.
         </p>
       </section>
 
