@@ -798,8 +798,8 @@ restores the newest dump from `s3://sunshine-ledger-backups-269314582841/backups
 starts the stack with `docker-compose.standby.yml` (READ_ONLY: writes answer
 503, the site shows the "backup copy" banner), and only once the API and
 site answer locally starts **one** `cloudflared` connector on the production
-tunnel. Cloudflare then sends traffic to it. Expect ~10 min to detect plus
-~15 min to serve.
+tunnel. Cloudflare then sends traffic to it. Measured on 2026-12-14: ~11 min
+to detect and start, then ~3 min to serve.
 
 When home comes back, the alarm goes OK; the Lambda waits 10 minutes, checks
 it is still OK, then stops the standby and retags it `refresh`.
@@ -813,13 +813,16 @@ the standby is not stopped while it is the only origin.
 **What is stale during a failover.** Data is last night's 03:00 dump (up to
 ~24 h old); no ingestion runs (no Ollama, no LegiScan pulls); reader flags,
 corrections, admin reviews, accounts and watchlists are paused (503). Code is
-whatever the last weekly refresh built (at most ~1 week behind `main`).
+whatever the last weekly refresh built (at most ~1 week behind `main`,
+**provided `main` was pushed to GitHub**: the standby builds from the mirror).
 
 **Weekly refresh.** EventBridge Scheduler `sunshine-standby-weekly-refresh`
 (Sundays 10:00 ET) starts it in refresh mode: pull from the GitHub mirror
 (branch = instance tag `standby-git-ref`, normally `main`), rebuild, restore
 the newest dump as a test, check the apps answer, power off. It never joins
-the tunnel. You get an email either way ("weekly refresh OK" / "FAILED").
+the tunnel. You get an email either way ("weekly refresh OK" / "FAILED"). Its
+`Code:` line names the commit it built; "OK" does not mean that commit is
+current, so compare it with `git log -1 origin/main`.
 
 **Safety limits.**
 - Failover powers itself off after 24 h (`shutdown -h +1440`); cancel from
@@ -861,8 +864,44 @@ after OK, which includes the 10-minute wait). The failure was injected at about
 03:20, so detection to start was about 12 minutes. **Not tested:** the
 restore, the read-only site and the tunnel join. That test instance had no
 Docker or `sunshine-standby` service, so only the alarm, Lambda, start and
-stop path was proven. The real game day (`docs/GAME_DAY_2026-12-06.md`) has
-not been run yet.
+stop path was proven. The real game day ran later, on 2026-12-14 (below).
+
+**Game day 2026-12-14 (planned failover, passed).** Script and pass criteria:
+`docs/GAME_DAY_2026-12-06.md`. Both home `cloudflared` containers were stopped
+on docker-host and later started again; nothing was touched in AWS.
+
+| Mark | Time (UTC) | Since T0 |
+|---|---|---|
+| T0 home tunnel stopped | 16:00:02 | 0 |
+| T1 alarm ALARM | 16:10:51 | 10 min 49 s |
+| T2 standby running | by 16:11:29 | 11 min 27 s |
+| Restore done | 16:12:36 | 12 min 34 s |
+| T3 standby joined the tunnel | 16:13:49 | 13 min 47 s |
+| T4 home tunnel started | 16:18:26 | 18 min 24 s |
+| T5 alarm OK | 16:20:51 | 20 min 49 s |
+| T6 standby stopped | 16:31:49 | 31 min 47 s |
+
+Boot to serving took 143 s: settings at 7 s, 204 MB dump downloaded at 14 s,
+restore done at 70 s (22,280 entities, 34,500 claims, 0 unexpected
+`pg_restore` errors), API up at 81 s, site up at 142 s. The home, bill and
+sponsor pages loaded with the backup banner. `POST /flags` answered 503.
+
+Findings:
+- The GitHub mirror had not been pushed since 2026-12-01, so the standby ran
+  code 11 merges old (only the nightly pipeline differed). Pushed the same day.
+- The report form showed "Couldn't submit. Try again." on the 503. Fix on
+  branch `fix/report-form-read-only`.
+- `POST /usage` also answers 503 on the standby, so failover visits are not
+  counted.
+
+Decisions: prebuilt images (ECR + CodeBuild) and a static S3 mirror are not
+needed. Not tested: home and the standby both unavailable. Cost of the test is
+still to be checked in Cost Explorer (from 2026-12-16, pass is under $0.25).
+
+**Unplanned failover, same day.** Both home tunnel connectors lost their
+connections at 07:33. Alarm 07:40:51, standby started 07:41, "serving
+(read-only)" email 07:43, alarm OK 07:45:51, standby stopped 07:56. No manual
+action.
 
 **Incident 2026-11-26 (false failover, ~5 h).** While the uptime bridge was being switched to the
 string-match check, its `CHECK_NAME` was also renamed (`sunshine-ledger-api-home`), so it published the
