@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { submitFlag } from "@/lib/api";
+import { ReadOnlyError } from "@/lib/errors";
 import { t } from "@/lib/i18n";
 import type { ChallengeCategory, FlagCreate } from "@/lib/types";
 
@@ -20,7 +21,7 @@ const CATEGORIES: ChallengeCategory[] = [
   "other",
 ];
 
-type Status = "idle" | "submitting" | "sent" | "error";
+type Status = "idle" | "submitting" | "sent" | "error" | "paused";
 
 const field =
   "mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-xs focus:border-sunshine-500 focus:outline-none focus:ring-1 focus:ring-sunshine-500";
@@ -57,8 +58,8 @@ export default function ChallengeForm({
         reporter_email: email || null,
       });
       setStatus("sent");
-    } catch {
-      setStatus("error");
+    } catch (err) {
+      setStatus(err instanceof ReadOnlyError ? "paused" : "error");
     }
   }
 
@@ -112,6 +113,7 @@ export default function ChallengeForm({
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
       </label>
       {status === "error" && <p className="text-xs text-red-600">{t("challenge.error")}</p>}
+      {status === "paused" && <p className="text-xs text-red-600">{t("challenge.paused")}</p>}
       <div className="flex items-center gap-2">
         <button
           type="submit"
