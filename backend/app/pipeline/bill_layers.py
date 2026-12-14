@@ -38,6 +38,8 @@ from app.pipeline.bill_layers_text import (
     quote_position,
     restates_bill,
     restates_existing_law,
+    describes_unchanged_law,
+    with_changes_digest,
     section_for_quote,
     section_number,
     statute_at,
@@ -360,7 +362,8 @@ def build_bill_says(bill_number: str, title: str, full_text: str, client) -> Lay
 def build_ai_interpretation(bill_number: str, title: str, full_text: str, client) -> LayerResult:
     text, truncated = _truncate(full_text)
     raw = _parse_items(client.generate(
-        AI_INTERPRETATION_PROMPT.format(bill_number=bill_number, title=title, text=text), json_mode=True
+        with_changes_digest(AI_INTERPRETATION_PROMPT.format(bill_number=bill_number, title=title, text=text), text),
+        json_mode=True,
     ))
     sections = bill_section_numbers(law_as_amended(text))
     items: list[dict] = []
@@ -373,6 +376,11 @@ def build_ai_interpretation(bill_number: str, title: str, full_text: str, client
         # that's enforced here too: a statement turning a recommendation into
         # a requirement is dropped rather than published.
         if overstates_modal(item["text"], text):
+            dropped.append(r)
+            continue
+        # Likewise a statement that presents existing law the bill leaves as
+        # is as what the bill changes (HB 1389 audit, IA1/IA2).
+        if describes_unchanged_law(item["text"], text):
             dropped.append(r)
             continue
         # A section_ref that doesn't resolve to a section this bill actually
