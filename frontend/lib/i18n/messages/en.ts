@@ -242,6 +242,8 @@ export const en = {
   "challenge.named": "I'm named in this record (we'll contact you about a published response)",
   "challenge.email": "Email (optional, if you want a reply; deleted 90 days after the report is resolved)",
   "challenge.error": "Couldn't submit. Try again.",
+  "challenge.paused":
+    "We're having technical issues, so we couldn't submit your report. Reporting is paused for now. Please try again later.",
   "challenge.sending": "Sending…",
   "challenge.submit": "Submit report",
   "challenge.cancel": "Cancel",

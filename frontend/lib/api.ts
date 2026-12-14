@@ -1,3 +1,4 @@
+import { ReadOnlyError } from "./errors";
 import type { ImpactLensResponse } from "./impactLens";
 import type {
   BillDetail,
@@ -79,6 +80,7 @@ export async function submitFlag(payload: FlagCreate): Promise<void> {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
+    if (body?.read_only) throw new ReadOnlyError(body.detail);
     throw new Error(body?.detail ?? `Failed to submit flag: ${res.status}`);
   }
 }
