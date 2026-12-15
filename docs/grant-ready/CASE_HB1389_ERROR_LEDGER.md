@@ -118,3 +118,22 @@ A Bedrock grader pass (`GRADER_PILOT_2026-12-15.md`) covered HB 1389's stored st
 | WI2, WI10, WI16, WI17 | who it affects | judgment | Grader flags are arguable (wording and emphasis). | Not counted; revisit with a human reviewer. |
 
 Gate 3 (d) effect: still **no critical** defect in the featured case. Two further major defects (WI21, WI22) join the five above and are covered by the same rule: fix before featuring.
+
+### Draft corrections for WI21 and WI22 (entries 26 and 27), for owner approval
+
+Not applied to the site. Wording follows the layer's `Actor: verb ...` format; quotes are verbatim from the enrolled text (municipal version, Section 166.04151).
+The only change is adding the trigger condition that the stored statements dropped.
+
+**Entry 26 (WI21), current:** Municipality: may restrict the height of a proposed development to 150 percent of the tallest building on any property adjacent to the proposed development, the highest currently allowed, or allowed on July 1, 2023, height for the property provided in the municipality's land development regulations, or three stories, whichever is higher, not to exceed 10 stories
+
+**Entry 26, proposed:** Municipality: if a proposed development is adjacent, on two or more sides, to a single-family-zoned parcel within a development of at least 25 contiguous single-family homes, may restrict the development's height to the highest of 150 percent of the tallest building on any adjacent property, the height currently allowed (or allowed on July 1, 2023) for the property, or three stories, not to exceed 10 stories
+
+**Entry 26, proposed quote:** "If the proposed development is adjacent to, on two or more sides, a parcel zoned for single-family residential use that is within a single-family residential development with at least 25 contiguous single-family homes, the municipality may restrict the height of the proposed development to 150 percent of the tallest building on any property adjacent to the proposed development, the highest currently allowed, or allowed on July 1, 2023, height for the property provided in the municipality's land development regulations, or three stories, whichever is higher, not to exceed 10 stories."
+
+**Entry 27 (WI22), current:** Municipality: may restrict the height of a proposed development to the highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction within three-fourths of a mile of the proposed development or three stories, whichever is higher
+
+**Entry 27, proposed:** Municipality: if a proposed development is on a parcel with a contributing structure in a historic district listed in the National Register of Historic Places before January 1, 2000, or on a parcel with an individually listed National Register structure, may restrict the development's height to the higher of the highest height currently allowed (or allowed on July 1, 2023) for a commercial or residential building within three-fourths of a mile, or three stories
+
+**Entry 27, proposed quote:** "If the proposed development is on a parcel with a contributing structure or building within a historic district which was listed in the National Register of Historic Places before January 1, 2000, or is on a parcel with a structure or building individually listed in the National Register of Historic Places, the municipality may restrict the height of the proposed development to the highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential building located in its jurisdiction within three-fourths of a mile of the proposed development or three stories, whichever is higher."
+
+Options for the owner: (1) approve both rewrites and regenerate through the Who it affects prompt (preferred: also fix the prompt so conditions that open a sentence are kept, otherwise the next regeneration can drop them again); (2) hand-edit only these two rows; (3) leave as is and keep the case unfeatured. Check the county twins (Section 125.01055) for the same omission before choosing.
