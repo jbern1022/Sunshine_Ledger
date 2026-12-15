@@ -23,6 +23,10 @@ Stored statements are AI-origin only (`sunshine_ledger_ai`). Nothing here has be
 | 12 | S0896 who it affects | **Grader error** | Evidence shows `any [deleted: or all] of the benefits`; the quote matches the amended text. The grader misread redline markup. |
 | 13 | H0085 expected effect | **Real** | The stored text never mentions property owners; the section only adds limited-access-facility walkways to s.1006.23(2)(a). Fabricated actor and obligation. |
 
+**Artifact check (added the same evening):** the grader was not shown each entry's stored conditions and exceptions. None of the 13 critical flags is an
+"omitted condition" flag except #8 (S1020), and that entry stores no conditions or exceptions, so its flag stands. #4 and #5 concern modality and actor, not conditions.
+The artifact does affect major flags: HB 1389 WI21/WI22 and S0896 n37 are retracted.
+
 ## Patterns (feed the method tickets)
 
 * **Actor and modality errors (#2, #3, #4, #5, #7, #8):** the model assigns a duty to the wrong party or turns "may"/"shall".

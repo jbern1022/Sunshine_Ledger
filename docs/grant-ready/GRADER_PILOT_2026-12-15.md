@@ -47,10 +47,10 @@ The hand audit (`CASE_HB1389_ERROR_LEDGER.md`: 42 sentences, 0 critical, 5 major
 
 | | Hand audit | Grader |
 |---|---|---|
-| Who-it-affects (24 entries) | 2 minor (WI1 stale date, WI12 label) | 6 flagged, all major (WI2, WI10, WI16, WI17, WI21, WI22) |
+| Who-it-affects (24 entries) | 2 minor (WI1 stale date, WI12 label) | 6 flagged, all major (WI2, WI10, WI16, WI17, WI21, WI22); WI21 and WI22 retracted, see correction below |
 | Overlap | none | none |
 
-* **Grader found something the hand audit missed:** WI21 and WI22 omit their trigger conditions (verified above). The hand audit passed them after checking the quote and the "existing law" label, but not the conditions. **This is a real new major defect on the featured case.** It does not change the Gate 3 (d) "no critical" statement, but it was not in the five majors fixed on 12-14.
+* **CORRECTION 2026-12-15 (evening): the WI21/WI22 finding was wrong.** The export gave the grader each entry's group and statement but not its stored `conditions` and `exceptions`, which the site shows under every entry. The stored entries 26 and 27 do carry the conditions (25-home single-family development, adjacent on two or more sides; National Register historic district or individual listing). The hand audit was right to pass them. Same artifact: S0896 n37 (exception omitted). `grade_layers.py` now includes conditions and exceptions. Of 20 flagged who-it-affects entries, 10 have stored conditions or exceptions the grader did not see; the 22.6% headline and the who-it-affects flag rate are overstated until the rerun.
 * **Grader flagged, hand audit passed, unresolved:** WI2 ("anyone may bring a civil action"; the grader says the text only waives immunity), and WI10, WI16, WI17 (the actor is named as "County", "Religious institution" or "Developer", where the text puts the duty on the owner or the development). These are judgment calls and need a human decision.
 * **Hand audit found, grader did not:** WI1 (the July 1, 2026 date has passed) and WI12 (a metadata label). Both are outside what the C1 to C7 rubric catches.
 
@@ -63,7 +63,7 @@ The hand audit (`CASE_HB1389_ERROR_LEDGER.md`: 42 sentences, 0 critical, 5 major
 
 ## Next steps
 
-* Add the WI21 / WI22 omission to the HB 1389 ledger and decide whether to fix the live entries. Fixing live content needs Joe's decision.
+* ~~Add WI21 / WI22 to the ledger and fix the live entries~~: retracted, not a defect (see correction). Rerun the grader with conditions and exceptions shown, on enacted-only text.
 * Have a person review the 13 critical fails, then record true-positive and false-positive counts here.
 * Strip the redline markers before grading, rerun, and compare the C5 fail count.
 * Add the `what_it_does` and Bill Says layers to the next run.

@@ -49,6 +49,11 @@ def statements(rec: dict) -> list[dict]:
             text = it.get("text") or ""
             if layer == "who_it_affects":
                 text = f"{it.get('group', '')}: {text}"
+                # The site shows each entry's conditions and exceptions under it (WhoItAffects.tsx). Leave them out and
+                # the grader flags "dropped limit" on entries that do state it (HB 1389 WI21/WI22, S0896 n37).
+                for label, key in (("CONDITION", "conditions"), ("EXCEPTION", "exceptions")):
+                    for c in it.get(key) or []:
+                        text += f" [{label}: {c.get('text') or c.get('quote')}]"
             out.append({"layer": layer, "text": text, "quote": it.get("quote")})
     return out
 
