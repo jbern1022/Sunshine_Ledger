@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 2
 
 # Bump when the prompt or its guards change in a way that should remap.
-METHOD_VERSION = "impact_lens_criteria/11"  # 11: ambiguity reasons (2026-11-27)
+METHOD_VERSION = "impact_lens_criteria/12"  # 11: ambiguity reasons; 12: only doubt about who (2026-12-13)
 # Rows at this method version or later still count as mapped, so a bump that
 # only adds to what the mapper may say doesn't remap everything. 11 added the
 # ambiguity reason; on 2026-11-27 no v10 row had an ambiguity at all, and
@@ -70,7 +70,7 @@ Rules
 - "requires": one item per condition you can express with the vocabulary: {{"attr": "...", "op": "in", "values": [...], "from": {{"kind": "condition", "index": N}}}}.
 - "excludes": the same for exceptions, with "from": {{"kind": "exception", "index": N}}.
 - Anything you cannot express exactly (dates, dollar amounts, unit counts, anything outside the vocabulary): do not approximate. List it in "unmapped": {{"kind": "condition" or "exception", "index": N, "reason": "..."}}.
-- "ambiguous": only when the entry's own words leave open who is affected, for one of these reasons:
+- "ambiguous": only when the entry's own words leave open who is affected, for one of these reasons. Not a stated date, a spelled-out duty, an unread detail, or a term a cited section or act defines:
   "undefined_term" (a key word the bill does not define), "agency_rules" (the details are left to rules an agency will adopt), "future_event" (it depends on a future date or event), "local_option" (counties, cities or school districts decide), "cross_reference" (it depends on another law the bill points to), "two_readings" (the wording supports two reasonable readings).
   Give {{"reason": "<one of those>", "question": "<the open question, naming the agency, term, date or law>", "quote": "<the one quote above that shows it, copied exactly>"}}. Otherwise null.
 

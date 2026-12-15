@@ -11,8 +11,10 @@ reads only; nothing is held back from readers by it (see
 docs/IMPACT_LENS_NIGHTLY_MAPPING.md).
 
 --bill lists each entry's stored mapping, its review tier ("simple" or
-"needs_review") and whether a person has approved it. --approve records an
-approval for those entry numbers (current Who layer, current vocabulary and
+"needs_review") and whether a person has approved it. An entry marked
+unclear also shows its reason, question and quote: approving the mapping
+approves the reason, so reject it if the quote does not show that reason.
+--approve records an approval for those entry numbers (current Who layer, current vocabulary and
 method version). An approval is append-only and one row can have only one, so
 approving twice is a no-op.
 
@@ -103,6 +105,13 @@ def describe(bill: Bill, layer: BillLayer, rows: dict[int, BillLayerCriteria]) -
             continue
         status = {"approved": "approved", "rejected": "rejected"}.get(review_state(row), "not approved")
         out.append(f"  {i:>2}  {group[:40]:<40}  {review_tier(row.criteria):<12}  {status}")
+        # Readers see an "unclear" reason only after a person approves the mapping (the API holds
+        # needs_review rows), so the reviewer must see it here: approving the row approves the reason.
+        amb = (row.criteria or {}).get("ambiguous")
+        if isinstance(amb, dict):
+            out.append(f"      unclear: {amb.get('reason') or 'no reason given'}")
+            out.append(f"        question: {amb.get('question') or ''}")
+            out.append(f"        quote: \"{amb.get('quote') or ''}\"")
     return out
 
 

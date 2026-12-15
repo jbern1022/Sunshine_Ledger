@@ -49,6 +49,27 @@ UNCLEAR_REASONS: dict[str, re.Pattern] = {
     "two_readings": re.compile(r"\S"),
 }
 
+# Hand-check 2026-12-13: a passing quote was not enough. A term the quote sends
+# to another provision or act has a definition to read, and a stated date is
+# not an open question unless the quote also waits on something else.
+_POINTS_ELSEWHERE = re.compile(
+    r"\b(?:sub-)?(?:sub)?(?:paragraph|section)s?\s*[(\d]|\b[A-Z][a-z]+ Act\b")
+_FULL_DATE = re.compile(
+    r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s*(?:19|20)\d{2}\b")
+_STILL_OPEN = re.compile(r"\b(?:upon|once|until|unless|if|contingent)\b", re.I)
+
+
+def _reason_shown(reason: str, quote: str) -> bool:
+    """Whether the quote backs the stated reason."""
+    if not UNCLEAR_REASONS[reason].search(quote):
+        return False
+    if reason == "undefined_term":
+        return not (UNCLEAR_REASONS["cross_reference"].search(quote) or _POINTS_ELSEWHERE.search(quote))
+    if reason == "future_event":
+        return not (_FULL_DATE.search(quote) and not _STILL_OPEN.search(quote))
+    return True
+
+
 def _is_number(x: Any) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
@@ -273,7 +294,7 @@ def validate_criteria(
         elif reason not in UNCLEAR_REASONS:
             unmapped.append({"kind": "ambiguity", "index": None,
                              "reason": f"an ambiguity gave no reason from the list ({reason!r})"})
-        elif not UNCLEAR_REASONS[reason].search(quote):
+        elif not _reason_shown(reason, quote):
             unmapped.append({"kind": "ambiguity", "index": None,
                              "reason": f"the quote does not show the stated reason ({reason})"})
         else:
