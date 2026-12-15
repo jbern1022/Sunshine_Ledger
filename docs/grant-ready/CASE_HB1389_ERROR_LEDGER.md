@@ -106,3 +106,15 @@ Gate 3 conditions (c) and (d). Featured case, audited in addition to any random 
 * One auditor (an AI assistant), not independent of the tooling that produced the evidence checks. The Bedrock independent-grader pilot (`6hxjxV7MMf42RJ2p`) has not run.
 * Existing-versus-new depends on the bill's own markings in the stored text; the statutes as they stood were not separately compared.
 * The audit covers what was displayed on 2026-12-01. The Who-it-affects layer regenerates nightly, so a later reader may see different sentences.
+
+## Grader cross-check (2026-12-15)
+
+A Bedrock grader pass (`GRADER_PILOT_2026-12-15.md`) covered HB 1389's stored statements. Cross-checked against the enrolled text:
+
+| Id | Entry | Severity | Finding | Disposition |
+|---|---|---|---|---|
+| WI21 (entry 26) | who it affects | **major** | States the 150%-of-adjacent-building height rule without its condition: adjacent on two or more sides to a single-family development of 25 or more homes. | Real, missed by the hand ledger. Needs Joe's fix decision before the case is featured (ticket 6j9h93g7C7xw3rjG). |
+| WI22 (entry 27) | who it affects | **major** | States the historic-district height rule without its condition: a parcel on the National Register of Historic Places. | Same decision. |
+| WI2, WI10, WI16, WI17 | who it affects | judgment | Grader flags are arguable (wording and emphasis). | Not counted; revisit with a human reviewer. |
+
+Gate 3 (d) effect: still **no critical** defect in the featured case. Two further major defects (WI21, WI22) join the five above and are covered by the same rule: fix before featuring.
