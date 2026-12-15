@@ -44,10 +44,12 @@ done < "$TMP/rows.tsv"
 
 if [ "$MODE" = store ]; then
   "$DOCKER" run --rm -v "$TMP/out":/in:ro -v "$VOLUME":/s alpine:3 sh -c '
-      # NB: not `cp -rn /in/. /s/`: busybox cp exits 0 and copies nothing with -rn and a trailing "/." (found 2026-12-15).
-      cp -rn /in/* /s/ || exit 1
-      # Verify every captured file is really in the volume, so a silent no-op can never report success.
-      cd /in && find . -type f | while read -r f; do [ -f "/s/$f" ] || { echo "missing in volume: $f" >&2; exit 1; }; done' \
+      # NB: not `cp -rn /in/. /s/` or `cp -rn /in/* /s/`: busybox cp -rn exits 0 but skips any prefix directory that
+      # already exists in the volume (found 2026-12-15). Copy file by file, never overwriting, then verify.
+      cd /in && find . -type f | while read -r f; do
+        mkdir -p "/s/$(dirname "$f")" && cp -n "$f" "/s/$f" || exit 1
+      done
+      find . -type f | while read -r f; do [ -f "/s/$f" ] || { echo "missing in volume: $f" >&2; exit 1; }; done' \
     || { log "FAILED to write to volume $VOLUME"; exit 2; }
   log "stored $fetched file(s) in volume $VOLUME; the next evidence sync copies them to the vault and signs the manifest"
 else
