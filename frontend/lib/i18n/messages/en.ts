@@ -213,6 +213,9 @@ export const en = {
   "bill.aiNote":
     "The plain-language summaries above were written by an AI model ({models}) from the sources listed here, and are published without a human reviewing each one. They can be wrong or incomplete — the linked source is the authority. See {link}.",
   "bill.aiNote.link": "how this works",
+  "bill.reviewedNote":
+    "The “What it does” summary was rewritten with AI help, checked against the bill and approved by a person. See {link}.",
+  "bill.reviewedNote.link": "what changed",
   "bill.fullText": "Full bill text",
   "bill.readOriginal": "Read the original bill ↗",
   "bill.miamiNoText":
@@ -242,6 +245,8 @@ export const en = {
   "challenge.named": "I'm named in this record (we'll contact you about a published response)",
   "challenge.email": "Email (optional, if you want a reply; deleted 90 days after the report is resolved)",
   "challenge.error": "Couldn't submit. Try again.",
+  "challenge.paused":
+    "We're having technical issues, so we couldn't submit your report. Reporting is paused for now. Please try again later.",
   "challenge.sending": "Sending…",
   "challenge.submit": "Submit report",
   "challenge.cancel": "Cancel",

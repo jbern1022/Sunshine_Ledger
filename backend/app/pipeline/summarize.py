@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import Claim, ClaimSource, Entity, Source
-from app.pipeline.bill_layers_text import overstates_title_modal
+from app.pipeline.bill_layers_text import describes_unchanged_law, overstates_title_modal, with_changes_digest
 from app.pipeline.item_kind import item_kind
 from app.pipeline.summary_checks import (
     apply_sunset_rule,
@@ -72,6 +72,8 @@ def prompt_version_for(kind: str, level: str | None = None) -> str:
 # generated_by for a plain restatement of an item's title, written by a rule
 # when the model twice broke the wording rules. Not an AI summary.
 ITEM_FALLBACK_GENERATED_BY = "rule:item_title"
+# A person wrote or rewrote this text. The pipeline never overwrites it.
+REVIEWED_GENERATED_BY = "manual_review"
 
 # Summary fields a cheaper model may write when one is configured.
 # "who_it_affects" is deliberately absent: on a 3B model it fell back to
@@ -511,10 +513,23 @@ def generate_bill_summaries(
     out: dict[str, str] = {}
     for claim_type, prompt in prompts.items():
         chosen = fast_client if (fast_client and claim_type in FAST_MODEL_CLAIM_TYPES) else client
-        out[claim_type] = chosen.generate(
-            prompt.format(bill_number=bill_number, title=title, bill_text=truncated)
-        )
+        filled = prompt.format(bill_number=bill_number, title=title, bill_text=truncated)
+        if claim_type == "what_it_does":
+            filled = with_changes_digest(filled, bill_text)
+        out[claim_type] = chosen.generate(filled)
     return out
+
+
+UNCHANGED_LAW_RETRY_NOTE = (
+    "\n\nYour previous answer described wording that carries no [added] or [deleted] marker, which is existing law "
+    "the bill leaves unchanged, as if the bill did it. Describe only what the list of changes shows, and call anything "
+    "else existing law. Write it again, following every rule exactly."
+)
+
+
+def _what_it_does_prompt(bill_number: str, title: str, bill_text: str) -> str:
+    filled = WHAT_IT_DOES_PROMPT.format(bill_number=bill_number, title=title, bill_text=bill_text[:MAX_BILL_TEXT_CHARS])
+    return with_changes_digest(filled, bill_text)
 
 
 STATUS_RETRY_NOTE = (
@@ -551,12 +566,16 @@ def check_bill_what_it_does(
        the sunset is replaced by a sentence written from the bill text.
     """
     answer = strip_preamble(answer)
+    if describes_unchanged_law(answer, bill_text):
+        answer = strip_preamble(client.generate(
+            _what_it_does_prompt(bill_number, title, bill_text) + UNCHANGED_LAW_RETRY_NOTE
+        ))
+        if describes_unchanged_law(answer, bill_text):
+            plain = " ".join((description or title or "").split()).rstrip(" .")
+            return f"{plain}.", True
     if not is_enacted(status) and overstates_status(answer):
         answer = strip_preamble(
-            client.generate(
-                WHAT_IT_DOES_PROMPT.format(bill_number=bill_number, title=title, bill_text=bill_text[:MAX_BILL_TEXT_CHARS])
-                + STATUS_RETRY_NOTE
-            )
+            client.generate(_what_it_does_prompt(bill_number, title, bill_text) + STATUS_RETRY_NOTE)
         )
         if overstates_status(answer):
             answer = _STATUS_LEAD.sub("This bill ", answer, count=1)
@@ -635,8 +654,17 @@ def summarize_and_store(db: Session, entity: Entity, bill_text: str, primary_sou
             fallback_fields.add("what_it_does")
     input_hash = summary_input_hash(bill_text, model=client.model, fast_model=fast_model, prompt_version=version)
 
+    reviewed = set(
+        db.execute(
+            select(Claim.claim_type).where(
+                Claim.bill_entity_id == entity.id, Claim.generated_by == REVIEWED_GENERATED_BY
+            )
+        ).scalars()
+    )
     claims = []
     for claim_type, text in summaries.items():
+        if claim_type in reviewed:
+            continue  # a person wrote it: never overwrite, never add a model copy beside it
         text = strip_preamble(text)
         # Attribute each claim to the model that actually wrote it -- with
         # routing on, the two fields can come from different models, and

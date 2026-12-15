@@ -342,6 +342,18 @@ describe("BillPage", () => {
     expect(screen.getAllByText(/llama3\.1/)).toHaveLength(1);
   });
 
+  it("says when the summary was rewritten and approved by a person", async () => {
+    vi.mocked(serverApi.getBill).mockResolvedValueOnce({
+      ...baseBill,
+      claims: [
+        { id: "c1", claim_type: "what_it_does", claim_text: "x", generated_by: "manual_review", source_count: 0, sources: [] },
+      ],
+    });
+    await renderBillPage();
+
+    expect(screen.getByText(/checked against the bill and approved by a person/i)).toBeInTheDocument();
+  });
+
   it("does not show the AI disclosure when every claim was manually reviewed", async () => {
     vi.mocked(serverApi.getBill).mockResolvedValueOnce({
       ...baseBill,
