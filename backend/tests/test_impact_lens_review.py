@@ -118,3 +118,38 @@ def test_queue_drops_a_rejected_row(db_session, bill_factory):
     layer = _mapped_layer(db_session, bill_factory, [ENTRY])
     review.reject(db_session, review.criteria_rows(db_session, layer)[0], reviewer="joe")
     assert review.review_queue(db_session) == []
+
+
+def test_describe_shows_an_unclear_reason_with_its_question_and_quote(db_session, bill_factory):
+    # Approving a mapping approves its "unclear" reason, so the reviewer has to see it.
+    from app.impact_lens.mapper import METHOD_VERSION, map_entry
+    from app.impact_lens.vocabulary import VOCABULARY_VERSION
+    from app.models import Bill, BillLayerCriteria
+
+    layer = _who_layer(bill_factory(), [ENTRY, {**ENTRY, "group": "Renters"}])
+    db_session.add(layer)
+    db_session.commit()
+    unclear = map_entry(ENTRY, 0, FakeClient(GOOD_ANSWER))
+    unclear["ambiguous"] = {"reason": "agency_rules", "question": "Which landlords?", "quote": "as defined by department rule"}
+    older = map_entry(ENTRY, 1, FakeClient(GOOD_ANSWER))
+    older["ambiguous"] = {"question": "Which renters?", "quote": "certain renters"}  # before reasons existed
+    for idx, crit in ((0, unclear), (1, older)):
+        db_session.add(BillLayerCriteria(
+            bill_layer_id=layer.id, entry_index=idx, vocabulary_version=VOCABULARY_VERSION,
+            method_version=METHOD_VERSION, generated_by="llm:test", criteria=crit,
+        ))
+    db_session.commit()
+
+    bill = db_session.get(Bill, layer.bill_entity_id)
+    text = "\n".join(review.describe(bill, layer, review.criteria_rows(db_session, layer)))
+    assert "unclear: agency_rules" in text
+    assert "question: Which landlords?" in text and 'quote: "as defined by department rule"' in text
+    assert "unclear: no reason given" in text
+
+
+def test_describe_adds_no_unclear_lines_when_the_entry_is_clear(db_session, bill_factory):
+    layer = _mapped_layer(db_session, bill_factory, [ENTRY])
+    from app.models import Bill
+    bill = db_session.get(Bill, layer.bill_entity_id)
+    lines = review.describe(bill, layer, review.criteria_rows(db_session, layer))
+    assert not any("unclear:" in line for line in lines)

@@ -26,6 +26,15 @@ Rules:
   is untouched; only the derived question mapping is withheld. Disputes about the Who entry go through
   the correction process (`flags`, `correction_records`).
 
+## "Unclear" reasons are shown only after review
+
+An entry whose reach is unclear always has `ambiguous` set, which makes its mapping `needs_review`, and
+the read endpoint holds `needs_review` rows until a person approves them (option B). So a reader never
+sees an unclear reason (`ambiguous.reason`, Todoist `6j5J3C7cHJR3p82p`) that a person has not approved.
+Approving the row approves the reason with it, so `review --bill` prints each unclear entry's reason,
+question and quote. If the quote does not show that reason, reject the mapping: the entry then reads as
+withdrawn until it is remapped. There is no partial approval that keeps the mapping and drops the reason.
+
 ## One selection rule
 
 The read endpoint and the review CLI now use the same function (`app/impact_lens/selection.py`): the
