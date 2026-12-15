@@ -59,6 +59,13 @@ services:
     # inlined at build time, so building here (not baked into the image)
     # keeps them driven by the runtime environment like everything else.
     command: sh -c "npm run build && npm run start"
+    # Memory cap (2026-12-15): next-server was OOM-killed at 3-4 GB five times in a week, and the kernel's
+    # host-wide OOM killer also took out unrelated processes (uvicorn). With a cap the kill stays inside this
+    # container. `next build` here peaks near 2 GB (measured), runtime is ~150 MB, so 3 GB leaves headroom for
+    # the build; do not lower it without re-measuring. memswap_limit equal to mem_limit stops it swapping instead.
+    # Alerts: SunshineFrontendMemoryHigh / ContainerNearMemoryLimit (monitoring/rules/container-memory.yml).
+    mem_limit: 3g
+    memswap_limit: 3g
 
   # Two replicas of the same tunnel (same token) register as separate
   # connectors with Cloudflare's edge, which load-balances/fails over
