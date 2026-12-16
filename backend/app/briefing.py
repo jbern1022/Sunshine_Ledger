@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+from html import escape
 import sys
 import urllib.request
 from datetime import datetime, timezone
@@ -40,12 +42,22 @@ def _label(version: dict) -> str:
     return f"*{drafted} {reviewed}*"
 
 
-def _sources(sources: list[dict]) -> list[str]:
+def _latest(sources: list[dict]) -> list[dict]:
+    """Each source once, with its most recent retrieval."""
     latest: dict[tuple, dict] = {}
     for source in sorted(sources, key=lambda s: s["retrieved_at"]):
         latest[(source["url"], source.get("publisher"), source.get("document_reference"))] = source
+    return list(latest.values())
+
+
+def _method(version: dict) -> str:
+    return (f"Scope: {version['scope_note']}. Evidence: {version['evidence_state'].replace('_', ' ')}. "
+            f"Version {version['version']}, method {version['method_version']}.")
+
+
+def _sources(sources: list[dict]) -> list[str]:
     lines = []
-    for source in latest.values():
+    for source in _latest(sources):
         name = ", ".join(x for x in (source.get("publisher"), source.get("document_reference")) if x)
         lines.append(f"- [{name or source['source_type']}]({source['url']}), retrieved {_day(source['retrieved_at'])}")
     return lines
@@ -158,6 +170,164 @@ def render(snapshot: dict, notes: str | None = None) -> str:
     return "\n".join(lines)
 
 
+STYLE = """
+:root{color-scheme:light dark;--ink:#1c2430;--soft:#5b6574;--line:#e3e6ea;--bg:#fff;--accent:#0b5cad;--flag:#8a4b00}
+@media(prefers-color-scheme:dark){:root{--ink:#e8ebef;--soft:#a3adbb;--line:#2c333d;--bg:#12161c;--accent:#7db7ff;--flag:#f0b462}}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.6 -apple-system,system-ui,sans-serif;overflow-wrap:anywhere}
+main{max-width:38rem;margin:0 auto;padding:1.25rem 1.125rem 4rem}
+h1{font-size:1.35rem;margin:0}h2{font-size:1.3rem;line-height:1.3;margin:2.5rem 0 .25rem}
+h3{font-size:1.05rem;margin:2rem 0 .25rem}p{margin:.6rem 0}a{color:var(--accent)}
+.meta,.note,.flag{font-size:.875rem;color:var(--soft)}.flag{color:var(--flag)}
+ul{list-style:none;margin:0;padding:0}li{padding:.75rem 0;border-bottom:1px solid var(--line)}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.5rem;list-style:none;color:var(--accent);font-size:.9rem}
+summary::-webkit-details-marker{display:none}summary::before{content:"\\25B8"}
+details[open]>summary::before{content:"\\25BE"}
+.section{border-bottom:1px solid var(--line)}.section .section{margin-left:0}.section>summary{color:var(--ink);font-size:1rem;font-weight:600}
+blockquote{margin:.5rem 0;padding-left:.75rem;border-left:3px solid var(--line);color:var(--soft);font-size:.95rem}
+@media(min-width:48rem){main{padding-top:3rem}}
+@media print{body{font-size:11pt}summary::before{content:""}}
+"""
+# A closed arrow section does not print, so open them all first.
+PRINT = 'addEventListener("beforeprint",()=>document.querySelectorAll("details").forEach(d=>d.open=true))'
+
+
+def _e(value) -> str:
+    return escape(str(value))
+
+
+def _fold(title: str, body: str, css: str = "") -> str:
+    return f'<details class="{css}"><summary>{_e(title)}</summary>{body}</details>'
+
+
+def _count(number: int, word: str) -> str:
+    return f"{number} {word}{'' if number == 1 else 's'}"
+
+
+def _links(sources: list[dict]) -> str:
+    rows = []
+    for source in _latest(sources):
+        name = _e(", ".join(x for x in (source.get("publisher"), source.get("document_reference")) if x)
+                  or source["source_type"])
+        if source["url"].startswith(("https://", "http://")):
+            name = f'<a href="{_e(source["url"])}">{name}</a>'
+        rows.append(f"<li>{name}, retrieved {_day(source['retrieved_at'])}</li>")
+    return f"<ul>{''.join(rows)}</ul>"
+
+
+def _rows(rows: list[str]) -> str:
+    return "<ul>" + "".join(f"<li>{_e(r)}</li>" for r in rows) + "</ul>"
+
+
+def _html_item(item: dict) -> str:
+    conditions, exceptions = item.get("conditions") or [], item.get("exceptions") or []
+    limits = [_count(len(found), word) for found, word in ((conditions, "condition"), (exceptions, "exception")) if found]
+    where = f" ({item['section_ref']})" if item.get("section_ref") else ""
+    detail = "".join(f"<p><strong>Condition:</strong> {_e(c['text'])}</p>" for c in conditions)
+    detail += "".join(f"<p><strong>Except:</strong> {_e(e['text'])}</p>" for e in exceptions)
+    if item.get("quote"):
+        detail += f"<blockquote>{_e(item['quote'])}</blockquote>"
+    flag = f'<div class="flag">Has {_e(" and ".join(limits))}</div>' if limits else ""
+    text = item["text"][:1].upper() + item["text"][1:] if not item["text"].startswith("(") else item["text"]
+    return f"<li>{_e(text)}{flag}{_fold('Source' + where, detail)}</li>"
+
+
+def _paragraphs(text: str, size: int = 2) -> str:
+    """Stored wording, two sentences to a paragraph. A break needs a capital after the stop, so "s. 420" stays whole."""
+    sentences = re.split(r"(?<=[.!?]) (?=[A-Z])", text.strip())
+    return "".join(f"<p>{_e(' '.join(sentences[i:i + size]))}</p>" for i in range(0, len(sentences), size))
+
+
+def _when(value: str) -> str:
+    day = datetime.strptime(value[:10], "%Y-%m-%d")
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+def _by_group(items: list[dict]) -> str:
+    groups: dict[str, list[dict]] = {}
+    for item in items:
+        groups.setdefault(item.get("group") or "Other", []).append(item)
+    return "".join(_fold(f"{name} ({len(groups[name])})", f"<ul>{''.join(map(_html_item, groups[name]))}</ul>", "section")
+                   for name in sorted(groups))
+
+
+def _html_bill(record: dict, site: str) -> str:
+    effective = record.get("effective")
+    facts = [record["status"],
+             f"Takes effect {effective['when']}" if effective else None]
+    out = [f"<h2>{_e(record['jurisdiction_name'])} {_e(record['bill_number'])}: {_e(record['name'])}</h2>",
+           f'<p class="meta">{_e(" · ".join(f for f in facts if f))}<br>{_e(record["session"])}, sponsor '
+           f"{_e(record.get('primary_sponsor') or 'not recorded')}</p>",
+           f'<p class="meta"><a href="{_e(site)}/bills/{_e(record["entity_id"])}">Latest record</a></p>']
+    if not record.get("full_text"):
+        out.append('<p class="flag">The bill\'s text is not stored. Check the official page first.</p>')
+    for dispute in record.get("disputes") or []:
+        out.append(f'<p class="flag">Under challenge since {_day(dispute["disputed_since"])}: a '
+                   f"{_e(dispute['category'].replace('_', ' '))} report about a {_e(dispute['object_type'])}.</p>")
+
+    out.append("<h3>In short</h3>")
+    summaries = [c for c in record["claims"] if c["claim_type"] == "what_it_does"]
+    for claim in summaries:
+        who = claim["generated_by"]
+        label = f"Drafted by AI ({who[4:]})." if who.startswith("llm:") else f"Method: {who.replace('_', ' ')}."
+        out.append(_paragraphs(claim["claim_text"]) + f'<p class="note">{_e(label)}</p>'
+                   + _fold("Sources", _links(claim["sources"])))
+    if not summaries:
+        out.append("<p>No summary available for this bill.</p>")
+
+    out.append("<h3>Who it affects</h3>")
+    blocks = [b["current"] for b in record["layers"].get("who_it_affects") or [] if b["current"]["items"]]
+    for version in blocks:
+        items = version["items"]
+        old = [i for i in items if i.get("restates_existing_law")]
+        out.append(f'<p class="note">{_e(_label(version).strip("*"))}</p>')
+        out.append(_by_group([i for i in items if not i.get("restates_existing_law")]))
+        if old:
+            out.append(_fold(f"Existing law, unchanged ({len(old)})", _by_group(old), "section"))
+        out.append(_fold("Where this comes from", f"<p class='note'>{_e(_method(version))}</p>"
+                         + _links(version["sources"])))
+    if not blocks:
+        out.append("<p>Nothing available for this bill.</p>")
+
+    for block in record["layers"].get("bill_says") or []:
+        version = block["current"]
+        if not version["items"]:
+            continue
+        body = f'<p class="note">{_e(_label(version).strip("*"))} {_e(_method(version))}</p>'
+        body += "".join(f"<blockquote>{_e(i.get('quote') or i['text'])}</blockquote>" for i in version["items"])
+        out.append(_fold("The bill's own words", body + _links(version["sources"]), "section"))
+
+    history = [f"Last action: {record.get('last_action') or 'none recorded'}"]
+    history += [f"{_day(a['date'])}: {a['action']}" for a in record["actions"] if a["important"]]
+    history += [f"{_day(v['date'])}, {v['description']}: {v['yea']} yes, {v['nay']} no, "
+                f"{'passed' if v['passed'] else 'did not pass'}" for v in record["votes"]]
+    history += [f"{p['kind'].replace('_', ' ')}: {p['when']}" for p in record.get("provision_dates") or []]
+    out.append(_fold("Votes, dates and history", _rows(history or ["No action history recorded."]), "section"))
+    fixes = [f"{_day(c['decided_at'])}: {c['change_type'].replace('_', ' ')} ({c['severity']}). {c['explanation']}"
+             for c in record["corrections"]]
+    out.append(_fold(f"Corrections we've made ({len(fixes)})", _rows(fixes or ["None recorded at retrieval."]),
+                     "section"))
+    return "".join(out)
+
+
+def render_html(snapshot: dict, notes: str | None = None) -> str:
+    """The reading version: phone width first, detail folded behind arrows."""
+    body = [f"<h1>Sunshine Ledger briefing</h1><p class='meta'>{_count(len(snapshot['bills']), 'bill')}, "
+            f"retrieved {_when(snapshot['retrieved_at'])}</p>"]
+    body += [_html_bill(record, snapshot["site"]) for record in snapshot["bills"]]
+    if notes:
+        body.append("<h3>Private notes (not evidence)</h3><p class='note'>Written by the person who prepared this. "
+                    f"Sunshine Ledger has not checked them.</p><p>{_e(notes.strip())}</p>")
+    body.append(_fold("Limitations", _rows([
+        "This is a snapshot. Bills, summaries and corrections can change after the time above.",
+        "Statements drafted by AI or not reviewed have not been checked by a person.",
+        "Interpretation and Expected Effect are left out. They are on each bill's page.",
+        "This is not legal advice."]), "section"))
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            f"<title>Sunshine Ledger briefing</title><style>{STYLE}</style></head>"
+            f"<body><main>{''.join(body)}</main><script>{PRINT}</script></body></html>")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("bill_ids", nargs="*")
@@ -179,7 +349,8 @@ def main(argv: list[str] | None = None) -> None:
                     "api": args.api, "site": args.site,
                     "bills": [fetch(f"{args.api}/bills/{bill_id}") for bill_id in args.bill_ids]}
         args.out.with_suffix(".snapshot.json").write_text(json.dumps(snapshot, indent=1, sort_keys=True))
-    args.out.write_text(render(snapshot, args.notes.read_text() if args.notes else None))
+    renderer = render_html if args.out.suffix == ".html" else render
+    args.out.write_text(renderer(snapshot, args.notes.read_text() if args.notes else None))
     print(f"wrote {args.out}", file=sys.stderr)
 
 

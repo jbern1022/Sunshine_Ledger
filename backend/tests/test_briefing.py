@@ -99,3 +99,45 @@ def test_one_source_is_listed_once_with_its_latest_retrieval():
              "sources": [SOURCE, {**SOURCE, "retrieved_at": "2026-12-09T00:00:00Z"}]}
     text = briefing.render(snapshot(bill(claims=[claim])))
     assert text.count("](https://example.gov/bill/1), retrieved") == 1 and "retrieved 2026-12-09" in text
+
+
+def page(**extra):
+    return briefing.render_html(snapshot(bill(**extra)))
+
+
+def test_page_is_phone_first_and_sources_are_folded():
+    claim = {"claim_type": "what_it_does", "claim_text": "Short.", "generated_by": "manual_review", "sources": [SOURCE]}
+    html = page(claims=[claim])
+    assert 'name="viewport"' in html and "<details open" not in html
+    assert html.index("Short.") < html.index("https://example.gov/bill/1\">Legislature")
+    assert "beforeprint" in html
+
+
+def test_page_groups_items_flags_exceptions_and_separates_existing_law():
+    new = {"text": "May build.", "quote": "q", "group": "Owners", "exceptions": [{"text": "airports", "quote": "q"}]}
+    old = {"text": "Still 40 percent.", "quote": "q", "group": "Owners", "restates_existing_law": True}
+    html = page(layers={"bill_says": [], "who_it_affects": layer([new, old])})
+    assert "<summary>Owners (1)</summary>" in html and "Has 1 exception" in html
+    assert html.index("May build.") < html.index("Existing law, unchanged (1)") < html.index("Still 40 percent.")
+    assert "Drafted by AI (qwen2.5:14b). Not reviewed by a person." in html
+
+
+def test_page_escapes_text_and_refuses_script_links():
+    evil = {**SOURCE, "url": "javascript:alert(1)"}
+    claim = {"claim_type": "what_it_does", "claim_text": "<script>x</script>", "generated_by": "manual_review",
+             "sources": [evil]}
+    html = page(claims=[claim])
+    assert "<script>x" not in html and "&lt;script&gt;x" in html and "javascript:" not in html
+
+
+def test_output_format_follows_the_file_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(briefing, "fetch", lambda url: bill())
+    out = tmp_path / "b.html"
+    briefing.main(["b1", "--out", str(out)])
+    assert out.read_text().startswith("<!doctype html>")
+
+
+def test_summary_is_split_into_short_paragraphs_without_rewording():
+    claim = {"claim_type": "what_it_does", "claim_text": "One. Two s. 420 here. Three.",
+             "generated_by": "manual_review", "sources": [SOURCE]}
+    assert "<p>One. Two s. 420 here.</p><p>Three.</p>" in page(claims=[claim])

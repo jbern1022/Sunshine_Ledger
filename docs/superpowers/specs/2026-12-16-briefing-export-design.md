@@ -14,3 +14,8 @@ dates, corrections, open disputes, limitations, sources with retrieval dates, me
 - Private notes (`--notes FILE`) get their own marked section and are never written to the snapshot.
 - A bill that cannot be fetched stops the run; a briefing is never silently short.
 - Interpretation and Expected Effect layers are left out, and the briefing says so.
+
+**Reading version (owner approved 2026-12-16):** `--out name.html` writes one self-contained page, designed for a
+phone first and a narrow centred column on a PC. Sources, quotes, conditions and history fold behind arrows;
+AI and review labels and "has exceptions" stay visible. Printing opens every arrow. Statements are shown as
+stored, never reworded.
