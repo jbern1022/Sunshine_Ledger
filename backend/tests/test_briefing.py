@@ -148,3 +148,11 @@ def test_only_the_summary_is_open_at_first():
     html = page(layers={"bill_says": [], "who_it_affects": layer([item])})
     assert "<summary>Who it affects (1, AI-drafted)</summary>" in html
     assert html.index("Who it affects (1") < html.index("May build.")
+
+
+def test_votes_name_who_voted_which_way_no_first():
+    vote = {"date": "2026-03-04", "description": "Third Reading", "yea": 1, "nay": 1, "passed": True,
+            "votes": [{"person_name": "Ana Yes", "vote": "Yea"}, {"person_name": "Bo No", "vote": "Nay"}]}
+    html = page(votes=[vote])
+    assert "<summary>How they voted (1 vote)</summary>" in html
+    assert html.index("<summary>No (1)</summary>") < html.index("Bo No") < html.index("Ana Yes")

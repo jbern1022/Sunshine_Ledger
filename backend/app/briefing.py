@@ -251,6 +251,22 @@ def _by_group(items: list[dict]) -> str:
                    for name in sorted(groups))
 
 
+def _votes(votes: list[dict]) -> str:
+    """Each roll call with who voted which way. Names only: no scoring, no commentary."""
+    out = []
+    for vote in votes:
+        cast: dict[str, list[str]] = {}
+        for one in vote.get("votes") or []:
+            cast.setdefault(one["vote"], []).append(one["person_name"])
+        order = sorted(cast, key=lambda way: {"nay": 0, "yea": 1}.get(way.lower(), 2))
+        names = "".join(_fold(f"{ {'nay': 'No', 'yea': 'Yes'}.get(way.lower(), way)} ({len(cast[way])})",
+                              f"<p>{_e(', '.join(sorted(cast[way])))}</p>") for way in order)
+        out.append(f"<li>{_e(_day(vote['date']))}, {_e(vote['description'])}<br>{_e(vote['yea'])} yes, "
+                   f"{_e(vote['nay'])} no, {'passed' if vote['passed'] else 'did not pass'}"
+                   f"{names or '<p class=note>Names not recorded.</p>'}</li>")
+    return f"<ul>{''.join(out)}</ul>" if out else "<p>No votes recorded.</p>"
+
+
 def _html_bill(record: dict, site: str) -> str:
     effective = record.get("effective")
     facts = [record["status"],
@@ -302,10 +318,9 @@ def _html_bill(record: dict, site: str) -> str:
 
     history = [f"Last action: {record.get('last_action') or 'none recorded'}"]
     history += [f"{_day(a['date'])}: {a['action']}" for a in record["actions"] if a["important"]]
-    history += [f"{_day(v['date'])}, {v['description']}: {v['yea']} yes, {v['nay']} no, "
-                f"{'passed' if v['passed'] else 'did not pass'}" for v in record["votes"]]
     history += [f"{p['kind'].replace('_', ' ')}: {p['when']}" for p in record.get("provision_dates") or []]
-    out.append(_fold("Votes, dates and history", _rows(history or ["No action history recorded."]), "section"))
+    out.append(_fold(f"How they voted ({_count(len(record["votes"]), "vote")})", _votes(record["votes"]), "section"))
+    out.append(_fold("Dates and history", _rows(history or ["No action history recorded."]), "section"))
     fixes = [f"{_day(c['decided_at'])}: {c['change_type'].replace('_', ' ')} ({c['severity']}). {c['explanation']}"
              for c in record["corrections"]]
     out.append(_fold(f"Corrections we've made ({len(fixes)})", _rows(fixes or ["None recorded at retrieval."]),
