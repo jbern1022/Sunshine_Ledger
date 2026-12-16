@@ -141,3 +141,10 @@ def test_summary_is_split_into_short_paragraphs_without_rewording():
     claim = {"claim_type": "what_it_does", "claim_text": "One. Two s. 420 here. Three.",
              "generated_by": "manual_review", "sources": [SOURCE]}
     assert "<p>One. Two s. 420 here.</p><p>Three.</p>" in page(claims=[claim])
+
+
+def test_only_the_summary_is_open_at_first():
+    item = {"text": "May build.", "quote": "q", "group": "Owners"}
+    html = page(layers={"bill_says": [], "who_it_affects": layer([item])})
+    assert "<summary>Who it affects (1, AI-drafted)</summary>" in html
+    assert html.index("Who it affects (1") < html.index("May build.")

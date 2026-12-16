@@ -275,19 +275,22 @@ def _html_bill(record: dict, site: str) -> str:
     if not summaries:
         out.append("<p>No summary available for this bill.</p>")
 
-    out.append("<h3>Who it affects</h3>")
     blocks = [b["current"] for b in record["layers"].get("who_it_affects") or [] if b["current"]["items"]]
+    affects: list[str] = []
     for version in blocks:
         items = version["items"]
         old = [i for i in items if i.get("restates_existing_law")]
-        out.append(f'<p class="note">{_e(_label(version).strip("*"))}</p>')
-        out.append(_by_group([i for i in items if not i.get("restates_existing_law")]))
+        affects.append(f'<p class="note">{_e(_label(version).strip("*"))}</p>')
+        affects.append(_by_group([i for i in items if not i.get("restates_existing_law")]))
         if old:
-            out.append(_fold(f"Existing law, unchanged ({len(old)})", _by_group(old), "section"))
-        out.append(_fold("Where this comes from", f"<p class='note'>{_e(_method(version))}</p>"
+            affects.append(_fold(f"Existing law, unchanged ({len(old)})", _by_group(old), "section"))
+        affects.append(_fold("Where this comes from", f"<p class='note'>{_e(_method(version))}</p>"
                          + _links(version["sources"])))
-    if not blocks:
-        out.append("<p>Nothing available for this bill.</p>")
+    drafted = any(v["generated_by"].startswith("llm:") for v in blocks)
+    # The AI label is in the heading too: it has to be seen before anyone opens the section.
+    title = "Who it affects" + (f" ({sum(len(v['items']) for v in blocks)}{', AI-drafted' if drafted else ''})"
+                                if blocks else " (nothing available)")
+    out.append(_fold(title, "".join(affects) or "<p>Nothing available for this bill.</p>", "section"))
 
     for block in record["layers"].get("bill_says") or []:
         version = block["current"]
