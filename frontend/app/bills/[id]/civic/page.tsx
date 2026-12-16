@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AccountabilityNotes, CorrectionsSection } from "@/components/Accountability";
+import ImpactCard from "@/components/civic/ImpactCard";
 import RollCalls from "@/components/civic/RollCalls";
 import VoteChange, { chamberName } from "@/components/civic/VoteChange";
 import { forTarget } from "@/lib/accountability";
 import { effectiveLabel } from "@/lib/billStatus";
+import { civicBrief } from "@/lib/civicBrief";
 import { committeeVotes, floorVotes, voteChanges } from "@/lib/civic";
 import { displayStatus } from "@/lib/displayStatus";
 import { formatChecked, sourceForBill } from "@/lib/freshness";
@@ -31,23 +33,38 @@ export default async function CivicEntry({ params }: { params: Promise<{ id: str
   const cosponsors = people.length - sponsors.length;
   const committees = bill.sponsors.filter((s) => s.is_committee).map((s) => s.name);
   const floor = floorVotes(bill.votes);
+  const brief = civicBrief(bill.entity_id);
   const changes = voteChanges(bill.votes).slice(0, 3);
 
   return (
-    <article className="mx-auto max-w-3xl">
+    <article className="mx-auto max-w-4xl">
       <p className="rounded border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-600">{t("civic.preview")}</p>
       <header className="mt-4">
         <p className="text-xs font-medium text-slate-500">
           {[bill.bill_number, bill.jurisdiction_name, bill.session].filter(Boolean).join(" · ")}
         </p>
-        <h1 className="mt-1 text-xl font-bold leading-snug text-ledger-900">{bill.name}</h1>
+        <h1 className="mt-1 text-2xl font-bold leading-snug text-ledger-900">{brief?.headline ?? bill.name}</h1>
+        {brief && <p className="text-xs text-slate-500">{t("civic.brief.official", { title: bill.name })}</p>}
         <p className="mt-2 text-sm text-slate-700">
           <span className="font-medium">{t("bill.status")}</span>
           {status}
           {bill.effective && <> · {effectiveLabel(status)} {bill.effective.when}</>}
         </p>
         <p className="text-xs text-slate-500">{t("civic.checked", { date: formatChecked(source?.last_checked_at ?? null) })}</p>
-        {reviewed && summary ? (
+        {brief ? (
+          <div className="mt-4">
+            <p className="text-base leading-relaxed text-slate-800">{brief.summary}</p>
+            {brief.qualifying && <p className="mt-2 text-sm text-slate-700">{brief.qualifying}</p>}
+            <p className="mt-1 text-xs text-slate-500">{t("civic.brief.reviewed", { date: formatDate(brief.reviewed) })}</p>
+            {reviewed && summary && (
+              <details className="mt-1 text-sm">
+                <summary className="cursor-pointer py-2 text-ledger-900 underline">{t("civic.brief.longer")}</summary>
+                <p className="leading-relaxed text-slate-800">{reviewed}</p>
+                <AccountabilityNotes items={forTarget(bill, "claim", [summary.id])} />
+              </details>
+            )}
+          </div>
+        ) : reviewed && summary ? (
           <div className="mt-4">
             <p className="text-xs text-slate-500">{t("bill.summary.reviewed")}</p>
             <p className="mt-1 text-base leading-relaxed text-slate-800">{reviewed}</p>
@@ -63,7 +80,10 @@ export default async function CivicEntry({ params }: { params: Promise<{ id: str
         )}
       </header>
 
-      <section aria-labelledby="civic-push" className="mt-5 rounded-md border border-slate-300 border-t-4 border-t-slate-800 p-4">
+      <div className={`mt-5 grid items-start gap-3 ${brief && brief.benefits.length > 0 ? "md:grid-cols-3" : ""}`}>
+      {brief && <ImpactCard id="civic-benefits" title={t("civic.card.benefits")} items={brief.benefits} />}
+      {brief && <ImpactCard id="civic-costs" title={t("civic.card.costs")} items={brief.costs} />}
+      <section aria-labelledby="civic-push" className="rounded-md border border-slate-300 border-t-4 border-t-slate-800 p-4">
         <h2 id="civic-push" className="text-base font-bold text-ledger-900">{t("civic.push.title")}</h2>
         {sponsors.length > 0 && (
           <p className="mt-2 text-sm">
@@ -96,6 +116,7 @@ export default async function CivicEntry({ params }: { params: Promise<{ id: str
         </details>
         <p className="mt-1 text-xs text-slate-500">{t("civic.push.missing")}</p>
       </section>
+      </div>
 
       <VoteChange votes={bill.votes} />
       <RollCalls votes={bill.votes} people={legislators} />

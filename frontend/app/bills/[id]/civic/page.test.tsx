@@ -58,4 +58,11 @@ describe("Civic Hub bill entry", () => {
     expect(screen.getByText(/Democrat · House district 2 · Escambia and Santa Rosa counties/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /this roll call on LegiScan/ })).toBeTruthy();
   });
+
+  it("shows the approved headline, and no card that has not been approved", async () => {
+    await show({ entity_id: "0b3edc73-ca8f-40df-9d98-d15e73b41da6" });
+    expect(screen.getByRole("heading", { level: 1, name: /Qualifying affordable-housing projects/ })).toBeTruthy();
+    expect(screen.queryByText("Who benefits?")).toBeNull();
+    expect(screen.queryByText("Who bears the costs?")).toBeNull();
+  });
 });

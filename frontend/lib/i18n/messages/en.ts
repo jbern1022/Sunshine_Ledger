@@ -696,6 +696,12 @@ export const en = {
   "civic.roll.nv": "Did not vote",
   "civic.roll.was": "Voted {vote} on {date}",
   "civic.roll.source": "Source: this roll call on LegiScan",
+  "civic.card.benefits": "Who benefits?",
+  "civic.card.costs": "Who bears the costs?",
+  "civic.card.evidence": "What the law says",
+  "civic.brief.reviewed": "Headline and short summary reviewed by a person on {date}.",
+  "civic.brief.official": "Official title: {title}",
+  "civic.brief.longer": "Longer summary",
 } as const;
 
 export type MessageKey = keyof typeof en;
