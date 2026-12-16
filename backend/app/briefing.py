@@ -184,7 +184,8 @@ summary::-webkit-details-marker{display:none}summary::before{content:"\\25B8"}
 details[open]>summary::before{content:"\\25BE"}
 .section{border-bottom:1px solid var(--line)}.section .section{margin-left:0}.section>summary{color:var(--ink);font-size:1rem;font-weight:600}
 blockquote{margin:.5rem 0;padding-left:.75rem;border-left:3px solid var(--line);color:var(--soft);font-size:.95rem}
-@media(min-width:48rem){main{padding-top:3rem}}
+@media(min-width:48rem){main{max-width:54rem;padding:1.25rem 2rem 3rem}body{line-height:1.5}
+h2{margin-top:1.5rem}h3{margin-top:1.25rem}p{margin:.45rem 0}li{padding:.5rem 0}summary{min-height:32px}}
 @media print{body{font-size:11pt}summary::before{content:""}}
 """
 # A closed arrow section does not print, so open them all first.
