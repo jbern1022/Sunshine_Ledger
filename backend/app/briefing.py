@@ -270,7 +270,7 @@ def _by_group(items: list[dict]) -> str:
                    for name in sorted(groups))
 
 
-def _seat(person: dict, counties: dict) -> str:
+def _seat(person: dict, counties: dict, chamber_voted: str | None = None) -> str:
     """"Republican · House district 92 · Palm Beach County"."""
     party = person.get("party")
     parts = [PARTIES.get(party, party) if party else "party not recorded"]
@@ -278,6 +278,9 @@ def _seat(person: dict, counties: dict) -> str:
     if not code:
         return f"{parts[0]} · district not recorded"
     chamber, number = code.split("-")
+    # The record holds today's seat. A seat in the other chamber cannot be the one held at this vote.
+    if chamber_voted and chamber != {"H": "HD", "S": "SD"}.get(chamber_voted, chamber):
+        return f"{parts[0]} · district at the time of this vote not on record"
     parts.append(f"{ {'HD': 'House', 'SD': 'Senate'}.get(chamber, chamber)} district {int(number)}")
     names = [name for name, _ in counties.get(code, [])]
     if names:
@@ -287,7 +290,7 @@ def _seat(person: dict, counties: dict) -> str:
     return " · ".join(parts)
 
 
-def _voters(cast: list[dict], people: dict, counties: dict) -> str:
+def _voters(cast: list[dict], people: dict, counties: dict, chamber: str | None) -> str:
     seats = [(one["person_name"], people.get(one.get("person_entity_id"), {})) for one in cast]
     tally: dict[str, int] = {}
     for _, person in seats:
@@ -295,7 +298,7 @@ def _voters(cast: list[dict], people: dict, counties: dict) -> str:
         name = PARTIES.get(party, party) if party else "party not recorded"
         tally[name] = tally.get(name, 0) + 1
     split = ", ".join(f"{name}: {number}" for name, number in sorted(tally.items(), key=lambda t: -t[1]))
-    rows = "".join(f"<li><strong>{_e(name)}</strong><div class=meta>{_e(_seat(person, counties))}</div></li>"
+    rows = "".join(f"<li><strong>{_e(name)}</strong><div class=meta>{_e(_seat(person, counties, chamber))}</div></li>"
                    for name, person in sorted(seats, key=lambda seat: seat[0]))
     return f"<p class=note>{_e(split)}</p><ul>{rows}</ul>"
 
@@ -310,7 +313,7 @@ def _votes(votes: list[dict], people: dict) -> str:
             cast.setdefault(one["vote"], []).append(one)
         order = sorted(cast, key=lambda way: {"nay": 0, "yea": 1}.get(way.lower(), 2))
         names = "".join(_fold(f"{ {'nay': 'No', 'yea': 'Yes'}.get(way.lower(), way)} ({len(cast[way])})",
-                              _voters(cast[way], people, counties)) for way in order)
+                              _voters(cast[way], people, counties, vote.get("chamber"))) for way in order)
         out.append(f"<li>{_e(_day(vote['date']))}, {_e(vote['description'])}<br>{_e(vote['yea'])} yes, "
                    f"{_e(vote['nay'])} no, {'passed' if vote['passed'] else 'did not pass'}"
                    f"{names or '<p class=note>Names not recorded.</p>'}</li>")

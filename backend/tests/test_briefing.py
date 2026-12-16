@@ -180,3 +180,13 @@ def test_a_public_sample_says_so_and_refuses_private_notes(tmp_path):
     assert "Sample briefing." in html and 'content="noindex"' in html
     with pytest.raises(SystemExit):
         briefing.main(["b1", "--out", str(tmp_path / "s.html"), "--sample", "--notes", "n.txt"])
+
+
+def test_a_district_from_the_other_chamber_is_not_shown():
+    """A senator whose current record still holds their old House seat (HB 1389, 2026-12-16)."""
+    vote = {"date": "2026-03-06", "description": "Third Reading", "chamber": "S", "yea": 1, "nay": 0, "passed": True,
+            "votes": [{"person_entity_id": "p1", "person_name": "Ana", "vote": "Yea"}]}
+    data = snapshot(bill(votes=[vote]))
+    data["people"] = {"p1": {"party": "R", "district": "HD-028"}}
+    html = briefing.render_html(data)
+    assert "House district 28" not in html and "Republican · district at the time of this vote not on record" in html
