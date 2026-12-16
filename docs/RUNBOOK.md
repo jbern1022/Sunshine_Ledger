@@ -886,6 +886,11 @@ restore done at 70 s (22,280 entities, 34,500 claims, 0 unexpected
 `pg_restore` errors), API up at 81 s, site up at 142 s. The home, bill and
 sponsor pages loaded with the backup banner. `POST /flags` answered 503.
 
+**Cost (Cost Explorer, checked 2026-12-16, figures still marked estimated):**
+EC2 $0.023 + EBS $0.077 + public IPv4 $0.003 = $0.10 for 2026-12-14, under the
+$0.25 pass mark. The day includes both failovers (07:41-07:56 unplanned,
+16:11-16:31 planned). EBS is charged every day, running or not.
+
 Findings:
 - The GitHub mirror had not been pushed since 2026-12-01, so the standby ran
   code 11 merges old (only the nightly pipeline differed). Pushed the same day.
