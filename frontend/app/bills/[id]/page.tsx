@@ -60,6 +60,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
+// The one bill with a public sample briefing (public/sample-briefing.html), HB 1389.
+const SAMPLE_BRIEFING_BILL = "0b3edc73-ca8f-40df-9d98-d15e73b41da6";
+
 export default async function BillPage({ params, searchParams }: Props) {
   const { id } = await params;
   // The Impact Lens is behind ?lens=1 while it is being checked (Todoist 6hWgXrfvgCJmxF9p).
@@ -91,6 +94,7 @@ export default async function BillPage({ params, searchParams }: Props) {
   const whoItAffects = bill.claims.find((c) => c.claim_type === "who_it_affects")?.claim_text;
   // The structured, quote-backed block replaces the prose summary when present.
   const whoBlock = isLegislation ? bill.layers?.who_it_affects?.[0] : undefined;
+  const summaryClaim = bill.claims.find((c) => c.claim_type === "what_it_does");
   const sources = Array.from(
     new Map(bill.claims.flatMap((c) => c.sources).map((s) => [s.id, s])).values(),
   );
@@ -170,7 +174,23 @@ export default async function BillPage({ params, searchParams }: Props) {
 
       {hasAnyLayer(bill.layers) ? (
         <>
-          <BillLayers billEntityId={bill.entity_id} layers={bill.layers} hasStaffAnalysis={bill.has_staff_analysis} fallbackSummary={bill.what_it_does} accountability={bill} />
+          {/* The plain answer first: the quoted layers below are long and legal. */}
+          {bill.what_it_does && (
+            <section className="mt-5">
+              <h2 className="text-sm font-semibold text-ledger-900">{isLegislation ? t("bill.whatItDoes") : t("bill.aboutItem")}</h2>
+              <p className="text-xs text-slate-500">
+                {!isLegislation ? t("bill.agendaSummaryNote") : summaryClaim?.generated_by.startsWith("llm:") ? t("bill.summary.ai") : summaryClaim && t("bill.summary.reviewed")}
+              </p>
+              <p className="mt-1 text-base leading-relaxed text-slate-800">{bill.what_it_does}</p>
+              {summaryClaim && <AccountabilityNotes items={forTarget(bill, "claim", [summaryClaim.id])} />}
+              {bill.entity_id === SAMPLE_BRIEFING_BILL && (
+                <p className="mt-2 text-sm">
+                  <a href="/sample-briefing.html" className="text-sunshine-700 underline">{t("bill.sampleBriefing")}</a>
+                </p>
+              )}
+            </section>
+          )}
+          <BillLayers billEntityId={bill.entity_id} layers={bill.layers} hasStaffAnalysis={bill.has_staff_analysis} fallbackSummary={null} accountability={bill} />
           {whoBlock && <WhoItAffects billEntityId={bill.entity_id} block={whoBlock} status={displayStatus(bill.status, bill.last_action)} effective={bill.effective} accountability={bill} />}
         </>
       ) : (

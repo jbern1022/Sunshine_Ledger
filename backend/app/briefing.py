@@ -382,10 +382,13 @@ def _html_bill(record: dict, site: str, people: dict) -> str:
     return "".join(out)
 
 
-def render_html(snapshot: dict, notes: str | None = None) -> str:
+def render_html(snapshot: dict, notes: str | None = None, sample: bool = False) -> str:
     """The reading version: phone width first, detail folded behind arrows."""
     body = [f"<h1>Sunshine Ledger briefing</h1><p class='meta'>{_count(len(snapshot['bills']), 'bill')}, "
             f"retrieved {_when(snapshot['retrieved_at'])}</p>"]
+    if sample:
+        body.insert(0, f'<p class="flag">Sample briefing. It is a fixed copy from the date below; the live record may '
+                       f'have changed. <a href="{_e(snapshot["site"])}">Back to Sunshine Ledger</a></p>')
     body += [_html_bill(record, snapshot["site"], snapshot.get("people") or {}) for record in snapshot["bills"]]
     if notes:
         body.append("<h3>Private notes (not evidence)</h3><p class='note'>Written by the person who prepared this. "
@@ -397,6 +400,7 @@ def render_html(snapshot: dict, notes: str | None = None) -> str:
         "This is not legal advice."]), "section"))
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            + ('<meta name="robots" content="noindex">' if sample else "") +
             f"<title>Sunshine Ledger briefing</title><style>{STYLE}</style></head>"
             f"<body><main>{''.join(body)}</main><script>{PRINT}</script></body></html>")
 
@@ -407,11 +411,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--from", dest="saved", type=Path, help="rebuild from a saved snapshot")
     parser.add_argument("--notes", type=Path)
+    parser.add_argument("--sample", action="store_true", help="mark an .html briefing as a public sample")
     parser.add_argument("--api", default=API)
     parser.add_argument("--site", default=SITE)
     args = parser.parse_args(argv)
     if bool(args.saved) == bool(args.bill_ids):
         parser.error("give bill ids, or --from a snapshot")
+    if args.sample and (args.notes or args.out.suffix != ".html"):
+        parser.error("a public sample is an .html file without private notes")
     if len(args.bill_ids) > MAX_BILLS:
         parser.error(f"a briefing holds at most {MAX_BILLS} bills")
 
@@ -423,8 +430,11 @@ def main(argv: list[str] | None = None) -> None:
                     "bills": [fetch(f"{args.api}/bills/{bill_id}") for bill_id in args.bill_ids]}
         snapshot["people"] = fetch_people(args.api, snapshot["bills"])
         args.out.with_suffix(".snapshot.json").write_text(json.dumps(snapshot, indent=1, sort_keys=True))
-    renderer = render_html if args.out.suffix == ".html" else render
-    args.out.write_text(renderer(snapshot, args.notes.read_text() if args.notes else None))
+    notes = args.notes.read_text() if args.notes else None
+    if args.out.suffix == ".html":
+        args.out.write_text(render_html(snapshot, notes, sample=args.sample))
+    else:
+        args.out.write_text(render(snapshot, notes))
     print(f"wrote {args.out}", file=sys.stderr)
 
 

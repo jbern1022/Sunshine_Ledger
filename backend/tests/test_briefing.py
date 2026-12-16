@@ -173,3 +173,10 @@ def test_voters_show_party_district_and_counties():
     assert "Democrat · House district 92 · Palm Beach County" in html
     assert "party not recorded · district not recorded" in html
     assert "Democrat: 1, party not recorded: 1" in html
+
+
+def test_a_public_sample_says_so_and_refuses_private_notes(tmp_path):
+    html = briefing.render_html(snapshot(bill()), sample=True)
+    assert "Sample briefing." in html and 'content="noindex"' in html
+    with pytest.raises(SystemExit):
+        briefing.main(["b1", "--out", str(tmp_path / "s.html"), "--sample", "--notes", "n.txt"])
