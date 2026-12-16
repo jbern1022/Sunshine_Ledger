@@ -156,3 +156,8 @@ def test_votes_name_who_voted_which_way_no_first():
     html = page(votes=[vote])
     assert "<summary>How they voted (1 vote)</summary>" in html
     assert html.index("<summary>No (1)</summary>") < html.index("Bo No") < html.index("Ana Yes")
+
+
+def test_votes_come_right_after_who_it_affects():
+    html = page(layers={"bill_says": layer([{"text": "T.", "quote": "q"}]), "who_it_affects": []})
+    assert html.index(">Who it affects") < html.index(">How they voted") < html.index(">The bill&#x27;s own words")

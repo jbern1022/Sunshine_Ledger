@@ -308,6 +308,8 @@ def _html_bill(record: dict, site: str) -> str:
                                 if blocks else " (nothing available)")
     out.append(_fold(title, "".join(affects) or "<p>Nothing available for this bill.</p>", "section"))
 
+    out.append(_fold(f"How they voted ({_count(len(record["votes"]), "vote")})", _votes(record["votes"]), "section"))
+
     for block in record["layers"].get("bill_says") or []:
         version = block["current"]
         if not version["items"]:
@@ -319,7 +321,6 @@ def _html_bill(record: dict, site: str) -> str:
     history = [f"Last action: {record.get('last_action') or 'none recorded'}"]
     history += [f"{_day(a['date'])}: {a['action']}" for a in record["actions"] if a["important"]]
     history += [f"{p['kind'].replace('_', ' ')}: {p['when']}" for p in record.get("provision_dates") or []]
-    out.append(_fold(f"How they voted ({_count(len(record["votes"]), "vote")})", _votes(record["votes"]), "section"))
     out.append(_fold("Dates and history", _rows(history or ["No action history recorded."]), "section"))
     fixes = [f"{_day(c['decided_at'])}: {c['change_type'].replace('_', ' ')} ({c['severity']}). {c['explanation']}"
              for c in record["corrections"]]
