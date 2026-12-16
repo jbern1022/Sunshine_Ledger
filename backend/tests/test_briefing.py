@@ -161,3 +161,15 @@ def test_votes_name_who_voted_which_way_no_first():
 def test_votes_come_right_after_who_it_affects():
     html = page(layers={"bill_says": layer([{"text": "T.", "quote": "q"}]), "who_it_affects": []})
     assert html.index(">Who it affects") < html.index(">How they voted") < html.index(">The bill&#x27;s own words")
+
+
+def test_voters_show_party_district_and_counties():
+    vote = {"date": "2026-03-04", "description": "Third Reading", "yea": 0, "nay": 2, "passed": True, "votes": [
+        {"person_entity_id": "p1", "person_name": "Ana", "vote": "Nay"},
+        {"person_entity_id": "p2", "person_name": "Bo", "vote": "Nay"}]}
+    data = snapshot(bill(votes=[vote]))
+    data["people"] = {"p1": {"party": "D", "district": "HD-092"}}
+    html = briefing.render_html(data)
+    assert "Democrat · House district 92 · Palm Beach County" in html
+    assert "party not recorded · district not recorded" in html
+    assert "Democrat: 1, party not recorded: 1" in html

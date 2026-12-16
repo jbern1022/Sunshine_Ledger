@@ -22,6 +22,10 @@ API = "https://sunshineledger-api.josephbernal.com"
 SITE = "https://sunshineledger.josephbernal.com"
 MAX_BILLS = 10
 MAX_QUOTE = 300
+# Which counties each legislative district covers (2022 state plan): every county with at least 2% of the
+# district's area, largest first. Built 2026-12-16 from the stored district lines and U.S. Census TIGERweb counties.
+COUNTIES_FILE = Path(__file__).parent / "data" / "fl_district_counties.json"
+PARTIES = {"D": "Democrat", "R": "Republican"}
 
 
 def fetch(url: str) -> dict:
@@ -152,6 +156,21 @@ def _bill(record: dict, site: str) -> list[str]:
     return lines + [""]
 
 
+def fetch_people(api: str, bills: list[dict]) -> dict:
+    """Party and district of everyone who voted on these bills."""
+    wanted = {one.get("person_entity_id") for b in bills for v in b.get("votes") or [] for one in v.get("votes") or []}
+    found: dict = {}
+    offset = 0
+    while wanted - set(found):
+        items = fetch(f"{api}/people?jurisdiction_name=FL&limit=200&offset={offset}").get("items") or []
+        if not items:
+            break
+        found.update({p["entity_id"]: {"party": p.get("party"), "district": p.get("district")}
+                      for p in items if p["entity_id"] in wanted})
+        offset += len(items)
+    return found
+
+
 def render(snapshot: dict, notes: str | None = None) -> str:
     lines = ["# Sunshine Ledger briefing", "",
              f"Retrieved {snapshot['retrieved_at']} from {snapshot['api']}. {len(snapshot['bills'])} bill(s).", "",
@@ -251,23 +270,57 @@ def _by_group(items: list[dict]) -> str:
                    for name in sorted(groups))
 
 
-def _votes(votes: list[dict]) -> str:
+def _seat(person: dict, counties: dict) -> str:
+    """"Republican · House district 92 · Palm Beach County"."""
+    party = person.get("party")
+    parts = [PARTIES.get(party, party) if party else "party not recorded"]
+    code = person.get("district")
+    if not code:
+        return f"{parts[0]} · district not recorded"
+    chamber, number = code.split("-")
+    parts.append(f"{ {'HD': 'House', 'SD': 'Senate'}.get(chamber, chamber)} district {int(number)}")
+    names = [name for name, _ in counties.get(code, [])]
+    if names:
+        shown = names[:3] + ([f"{len(names) - 3} more"] if len(names) > 3 else [])
+        listed = ", ".join(shown[:-1]) + (" and " if len(shown) > 1 else "") + shown[-1]
+        parts.append(f"{listed} {'County' if len(names) == 1 else 'counties'}")
+    return " · ".join(parts)
+
+
+def _voters(cast: list[dict], people: dict, counties: dict) -> str:
+    seats = [(one["person_name"], people.get(one.get("person_entity_id"), {})) for one in cast]
+    tally: dict[str, int] = {}
+    for _, person in seats:
+        party = person.get("party")
+        name = PARTIES.get(party, party) if party else "party not recorded"
+        tally[name] = tally.get(name, 0) + 1
+    split = ", ".join(f"{name}: {number}" for name, number in sorted(tally.items(), key=lambda t: -t[1]))
+    rows = "".join(f"<li><strong>{_e(name)}</strong><div class=meta>{_e(_seat(person, counties))}</div></li>"
+                   for name, person in sorted(seats, key=lambda seat: seat[0]))
+    return f"<p class=note>{_e(split)}</p><ul>{rows}</ul>"
+
+
+def _votes(votes: list[dict], people: dict) -> str:
     """Each roll call with who voted which way. Names only: no scoring, no commentary."""
+    counties = json.loads(COUNTIES_FILE.read_text())
     out = []
     for vote in votes:
-        cast: dict[str, list[str]] = {}
+        cast: dict[str, list[dict]] = {}
         for one in vote.get("votes") or []:
-            cast.setdefault(one["vote"], []).append(one["person_name"])
+            cast.setdefault(one["vote"], []).append(one)
         order = sorted(cast, key=lambda way: {"nay": 0, "yea": 1}.get(way.lower(), 2))
         names = "".join(_fold(f"{ {'nay': 'No', 'yea': 'Yes'}.get(way.lower(), way)} ({len(cast[way])})",
-                              f"<p>{_e(', '.join(sorted(cast[way])))}</p>") for way in order)
+                              _voters(cast[way], people, counties)) for way in order)
         out.append(f"<li>{_e(_day(vote['date']))}, {_e(vote['description'])}<br>{_e(vote['yea'])} yes, "
                    f"{_e(vote['nay'])} no, {'passed' if vote['passed'] else 'did not pass'}"
                    f"{names or '<p class=note>Names not recorded.</p>'}</li>")
-    return f"<ul>{''.join(out)}</ul>" if out else "<p>No votes recorded.</p>"
+    if not out:
+        return "<p>No votes recorded.</p>"
+    return ("<p class=note>Party and district are the member's current ones on record. Counties are those the "
+            f"district covers.</p><ul>{''.join(out)}</ul>")
 
 
-def _html_bill(record: dict, site: str) -> str:
+def _html_bill(record: dict, site: str, people: dict) -> str:
     effective = record.get("effective")
     facts = [record["status"],
              f"Takes effect {effective['when']}" if effective else None]
@@ -308,7 +361,7 @@ def _html_bill(record: dict, site: str) -> str:
                                 if blocks else " (nothing available)")
     out.append(_fold(title, "".join(affects) or "<p>Nothing available for this bill.</p>", "section"))
 
-    out.append(_fold(f"How they voted ({_count(len(record["votes"]), "vote")})", _votes(record["votes"]), "section"))
+    out.append(_fold(f"How they voted ({_count(len(record["votes"]), "vote")})", _votes(record["votes"], people), "section"))
 
     for block in record["layers"].get("bill_says") or []:
         version = block["current"]
@@ -333,7 +386,7 @@ def render_html(snapshot: dict, notes: str | None = None) -> str:
     """The reading version: phone width first, detail folded behind arrows."""
     body = [f"<h1>Sunshine Ledger briefing</h1><p class='meta'>{_count(len(snapshot['bills']), 'bill')}, "
             f"retrieved {_when(snapshot['retrieved_at'])}</p>"]
-    body += [_html_bill(record, snapshot["site"]) for record in snapshot["bills"]]
+    body += [_html_bill(record, snapshot["site"], snapshot.get("people") or {}) for record in snapshot["bills"]]
     if notes:
         body.append("<h3>Private notes (not evidence)</h3><p class='note'>Written by the person who prepared this. "
                     f"Sunshine Ledger has not checked them.</p><p>{_e(notes.strip())}</p>")
@@ -368,6 +421,7 @@ def main(argv: list[str] | None = None) -> None:
         snapshot = {"retrieved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                     "api": args.api, "site": args.site,
                     "bills": [fetch(f"{args.api}/bills/{bill_id}") for bill_id in args.bill_ids]}
+        snapshot["people"] = fetch_people(args.api, snapshot["bills"])
         args.out.with_suffix(".snapshot.json").write_text(json.dumps(snapshot, indent=1, sort_keys=True))
     renderer = render_html if args.out.suffix == ".html" else render
     args.out.write_text(renderer(snapshot, args.notes.read_text() if args.notes else None))
