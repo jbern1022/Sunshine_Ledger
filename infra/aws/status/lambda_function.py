@@ -40,6 +40,8 @@ INCIDENT_NOTES = {
     "2026-11-26T14:10": "Monitoring fault, not an outage: a renamed uptime metric left the alarm "
                         "without data. The site stayed up; the backup server answered read-only "
                         "until 19:13 UTC.",
+    "2026-12-14T16:10": "Planned failover test, not an outage. The home server was stopped on purpose "
+                        "and the backup server answered read-only.",
 }
 
 
