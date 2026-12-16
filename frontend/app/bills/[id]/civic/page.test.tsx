@@ -10,7 +10,8 @@ const BILL = {
   votes: [], amendments: [], actions: [], news: [], tags: [],
 };
 
-vi.mock("@/lib/server-api", () => ({ getSourceStatus: vi.fn(async () => null), getBill: vi.fn() }));
+vi.mock("@/lib/server-api", () => ({ getSourceStatus: vi.fn(async () => null), getBill: vi.fn(),
+  getLegislators: vi.fn(async () => ({ p2: { party: "D", district: "HD-002" } })) }));
 
 async function show(over: object) {
   const { getBill } = await import("@/lib/server-api");
@@ -47,5 +48,14 @@ describe("Civic Hub bill entry", () => {
     expect(screen.getByText(/Committee versions by: Commerce Committee/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ana Perez" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Commerce Committee" })).toBeNull();
+  });
+
+  it("names who voted, with party and where they are from, without leaving the page", async () => {
+    await show({ votes: [{ id: "v1", roll_call_id: "1", chamber: "H", description: "House: Third Reading RCS#1", date: "2026-03-04",
+      yea: 0, nay: 1, nv: 0, absent: 0, total: 1, passed: false, source_url: "https://legiscan.example/1",
+      votes: [{ person_entity_id: "p2", person_name: "Bo Diaz", vote: "Nay" }] }] });
+    expect(screen.getByRole("link", { name: "Bo Diaz" })).toBeTruthy();
+    expect(screen.getByText(/Democrat · House district 2 · Escambia and Santa Rosa counties/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /this roll call on LegiScan/ })).toBeTruthy();
   });
 });

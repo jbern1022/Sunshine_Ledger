@@ -680,6 +680,19 @@ export const en = {
   "civic.question.missing": "Not yet collected: members' explanations and lobbying records about this bill.",
   "civic.chamber.H": "House",
   "civic.chamber.S": "Senate",
+  "civic.party.D": "Democrat",
+  "civic.party.R": "Republican",
+  "civic.party.unknown": "Party not recorded",
+  "civic.seat.unknown": "district not recorded",
+  "civic.seat.notAtVote": "district at the time of this vote not on record",
+  "civic.seat.house": "House district {number}",
+  "civic.seat.senate": "Senate district {number}",
+  "civic.seat.more": "{count} more",
+  "civic.roll.title": "Who voted how",
+  "civic.roll.note": "Open a vote to see each member. Party and district are from the current record, not necessarily as of the vote.",
+  "civic.roll.nv": "Did not vote",
+  "civic.roll.was": "Voted {vote} on {date}",
+  "civic.roll.source": "Source: this roll call on LegiScan",
 } as const;
 
 export type MessageKey = keyof typeof en;

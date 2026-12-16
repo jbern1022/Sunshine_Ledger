@@ -208,3 +208,23 @@ export async function getPersonEarmarks(personId: string, limit = 25): Promise<E
     return null;
   }
 }
+
+/** Party and district for every Florida legislator, by person id. Empty if the
+ *  API can't be reached: the roll calls then say what is not recorded. */
+export async function getLegislators(): Promise<Record<string, { party: string | null; district: string | null }>> {
+  const people: Record<string, { party: string | null; district: string | null }> = {};
+  try {
+    for (let offset = 0; offset < 2000; offset += 200) {
+      const res = await fetch(`${SERVER_API_URL}/people?jurisdiction_name=FL&kind=legislator&limit=200&offset=${offset}`, {
+        next: { revalidate: 3600 },
+      });
+      if (!res.ok) break;
+      const page: PersonListResponse = await res.json();
+      for (const p of page.items) people[p.entity_id] = { party: p.party, district: p.district };
+      if (page.items.length < 200) break;
+    }
+  } catch {
+    return people;
+  }
+  return people;
+}

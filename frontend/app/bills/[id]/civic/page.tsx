@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AccountabilityNotes, CorrectionsSection } from "@/components/Accountability";
+import RollCalls from "@/components/civic/RollCalls";
 import VoteChange, { chamberName } from "@/components/civic/VoteChange";
 import { forTarget } from "@/lib/accountability";
 import { effectiveLabel } from "@/lib/billStatus";
@@ -10,7 +11,7 @@ import { displayStatus } from "@/lib/displayStatus";
 import { formatChecked, sourceForBill } from "@/lib/freshness";
 import { t } from "@/lib/i18n";
 import { formatDate } from "@/lib/layers";
-import { getBill, getSourceStatus } from "@/lib/server-api";
+import { getBill, getLegislators, getSourceStatus } from "@/lib/server-api";
 
 /** Preview of the Civic Hub bill entry (docs/civic-hub/02). Level 1 holds only
  *  official records and text a person reviewed; unreviewed AI drafts never
@@ -19,7 +20,7 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function CivicEntry({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [bill, statuses] = await Promise.all([getBill(id), getSourceStatus()]);
+  const [bill, statuses, legislators] = await Promise.all([getBill(id), getSourceStatus(), getLegislators()]);
   if (!bill) notFound();
   const status = displayStatus(bill.status, bill.last_action);
   const source = sourceForBill(statuses, bill.source_system, bill.jurisdiction_name);
@@ -97,6 +98,7 @@ export default async function CivicEntry({ params }: { params: Promise<{ id: str
       </section>
 
       <VoteChange votes={bill.votes} />
+      <RollCalls votes={bill.votes} people={legislators} />
 
       {changes.length > 0 && (
         <section aria-labelledby="civic-questions" className="mt-6">

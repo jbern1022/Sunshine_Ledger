@@ -49,7 +49,7 @@ export default function VoteChange({ votes }: { votes: RollCallOut[] }) {
           {rows.map((r) => (
             <tr key={r.v.id} className="border-b border-slate-100">
               <th scope="row" className="py-1.5 pr-2 font-normal">
-                {r.v.source_url ? <a className="text-sunshine-700 underline" href={r.v.source_url}>{r.label}</a> : r.label}
+                {r.label}
               </th>
               <td className="py-1.5 pr-2">{r.yea}</td>
               <td className="py-1.5 pr-2">{r.nay}</td>
