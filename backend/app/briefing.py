@@ -115,7 +115,7 @@ def _bill(record: dict, site: str) -> list[str]:
              f"- Primary sponsor: {record.get('primary_sponsor') or 'not recorded'}"]
     if record.get("effective"):
         effective = record["effective"]
-        lines.append(f"- Takes effect: {effective['when']}"
+        lines.append(f"- {_effect_words(record['status'])}: {effective['when']}"
                      + (" (some sections have their own dates)" if effective["has_exceptions"] else ""))
     if record.get("full_text_url"):
         lines.append(f"- [Official bill page]({record['full_text_url']})")
@@ -171,6 +171,39 @@ def fetch_people(api: str, bills: list[dict]) -> dict:
     return found
 
 
+def _effect_words(status: str) -> str:
+    """The date comes from the bill's text, so a dead bill never took effect."""
+    status = (status or "").lower()
+    if status.startswith(("passed", "enacted", "adopted")):
+        return "Takes effect"
+    if status.startswith(("failed", "vetoed", "withdrawn", "replaced", "died", "tabled")):
+        return "Would have taken effect"
+    return "If enacted, takes effect"
+
+
+_SOURCE_PREFIX = {"legiscan": "legiscan", "legistar": "legistar_", "iqm2": "iqm2_"}
+
+
+def stale_bills(bills: list[dict], statuses: list[dict]) -> dict:
+    """Bill id -> when its source last updated, for sources that are behind."""
+    found = {}
+    for record in bills:
+        prefix = _SOURCE_PREFIX.get(record.get("source_system") or "")
+        matches = [s for s in statuses if prefix and s["key"].startswith(prefix)]
+        if len(matches) > 1:
+            matches = [s for s in matches if s.get("jurisdiction") == record.get("jurisdiction_name")]
+        if matches and matches[0].get("stale"):
+            found[record["entity_id"]] = matches[0].get("last_checked_at")
+    return found
+
+
+def _stale_lines(snapshot: dict) -> list[str]:
+    stale = snapshot.get("stale") or {}
+    return [f"{r['jurisdiction_name']} {r['bill_number']}: our source has not updated since "
+            f"{_day(stale[r['entity_id']])}. The record may be out of date; check the official page."
+            for r in snapshot["bills"] if r["entity_id"] in stale]
+
+
 def render(snapshot: dict, notes: str | None = None) -> str:
     lines = ["# Sunshine Ledger briefing", "",
              f"Retrieved {snapshot['retrieved_at']} from {snapshot['api']}. {len(snapshot['bills'])} bill(s).", "",
@@ -179,7 +212,8 @@ def render(snapshot: dict, notes: str | None = None) -> str:
              "- Statements labeled as drafted by AI or not reviewed have not been checked by a person. "
              "Confirm them against the quoted source before relying on them.",
              "- Interpretation and Expected Effect are left out. They are on each bill's page.",
-             "- This is not legal advice.", ""]
+             "- This is not legal advice.",
+             *[f"- {line}" for line in _stale_lines(snapshot)], ""]
     for record in snapshot["bills"]:
         lines += _bill(record, snapshot["site"])
     if notes:
@@ -326,7 +360,7 @@ def _votes(votes: list[dict], people: dict) -> str:
 def _html_bill(record: dict, site: str, people: dict) -> str:
     effective = record.get("effective")
     facts = [record["status"],
-             f"Takes effect {effective['when']}" if effective else None]
+             f"{_effect_words(record['status'])} {effective['when']}" if effective else None]
     out = [f"<h2>{_e(record['jurisdiction_name'])} {_e(record['bill_number'])}: {_e(record['name'])}</h2>",
            f'<p class="meta">{_e(" · ".join(f for f in facts if f))}<br>{_e(record["session"])}, sponsor '
            f"{_e(record.get('primary_sponsor') or 'not recorded')}</p>",
@@ -392,6 +426,7 @@ def render_html(snapshot: dict, notes: str | None = None, sample: bool = False) 
     if sample:
         body.insert(0, f'<p class="flag">Sample briefing. It is a fixed copy from the date below; the live record may '
                        f'have changed. <a href="{_e(snapshot["site"])}">Back to Sunshine Ledger</a></p>')
+    body += [f'<p class="flag">{_e(line)}</p>' for line in _stale_lines(snapshot)]
     body += [_html_bill(record, snapshot["site"], snapshot.get("people") or {}) for record in snapshot["bills"]]
     if notes:
         body.append("<h3>Private notes (not evidence)</h3><p class='note'>Written by the person who prepared this. "
@@ -432,6 +467,7 @@ def main(argv: list[str] | None = None) -> None:
                     "api": args.api, "site": args.site,
                     "bills": [fetch(f"{args.api}/bills/{bill_id}") for bill_id in args.bill_ids]}
         snapshot["people"] = fetch_people(args.api, snapshot["bills"])
+        snapshot["stale"] = stale_bills(snapshot["bills"], fetch(f"{args.api}/sources/status"))
         args.out.with_suffix(".snapshot.json").write_text(json.dumps(snapshot, indent=1, sort_keys=True))
     notes = args.notes.read_text() if args.notes else None
     if args.out.suffix == ".html":

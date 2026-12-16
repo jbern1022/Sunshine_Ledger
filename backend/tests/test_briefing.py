@@ -190,3 +190,20 @@ def test_a_district_from_the_other_chamber_is_not_shown():
     data["people"] = {"p1": {"party": "R", "district": "HD-028"}}
     html = briefing.render_html(data)
     assert "House district 28" not in html and "Republican · district at the time of this vote not on record" in html
+
+
+def test_a_failed_bill_is_not_said_to_take_effect():
+    data = snapshot(bill(status="Failed", effective={"when": "July 1, 2026", "has_exceptions": False}))
+    for out in (briefing.render(data), briefing.render_html(data)):
+        assert "ould have taken effect" in out and "Takes effect" not in out
+
+
+def test_a_source_that_stopped_updating_is_disclosed():
+    record = bill(source_system="legistar", jurisdiction_name="Jacksonville")
+    statuses = [{"key": "legistar_broward", "jurisdiction": "Broward County", "stale": False, "last_checked_at": "x"},
+                {"key": "legistar_jax", "jurisdiction": "Jacksonville", "stale": True, "last_checked_at": "2026-12-06T04:00:00Z"}]
+    stale = briefing.stale_bills([record], statuses)
+    assert stale == {"b1": "2026-12-06T04:00:00Z"}
+    data = {**snapshot(record), "stale": stale}
+    for out in (briefing.render(data), briefing.render_html(data)):
+        assert "Jacksonville H1: our source has not updated since 2026-12-06" in out
