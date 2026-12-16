@@ -6,6 +6,7 @@ import { getBill, getFloridaPlaces, getSourceStatus } from "@/lib/server-api";
 import { formatChecked, sourceForBill } from "@/lib/freshness";
 import TagBadges from "@/components/TagBadges";
 import AmendmentDiff from "@/components/AmendmentDiff";
+import { BillTextProvider } from "@/components/BillText";
 import MarkedText from "@/components/MarkedText";
 import BillLayers from "@/components/BillLayers";
 import StaffAnalysisBox from "@/components/StaffAnalysisBox";
@@ -326,31 +327,33 @@ export default async function BillPage({ params, searchParams }: Props) {
         </section>
       )}
 
-      {bill.amendments.length > 0 && (
-        <section className="mt-4">
-          <h2 className="text-sm font-semibold text-ledger-900">{t("bill.amendments")}</h2>
-          <ul className="mt-1 space-y-1 text-sm text-slate-700">
-            {bill.amendments.map((a) => (
-              <li key={a.id} id={`amendment-${a.id}`} className="scroll-mt-4">
-                {t("bill.amendment.filed", { label: a.label || t("bill.amendment.default"), date: a.date })}
-                {a.chamber && t("bill.amendment.inChamber", { chamber: a.chamber })}
-                {a.sponsor && t("bill.amendment.offeredBy", { sponsor: a.sponsor })}
-                {a.adopted ? t("bill.amendment.adopted") : t("bill.amendment.notAdopted")}
-                {a.description && (
-                  <span className="text-slate-500">{t("bill.amendment.description", { description: a.description })}</span>
-                )}
-                {a.last_action && (
-                  <span className="text-slate-500">{t("bill.amendment.lastAction", { action: a.last_action })}</span>
-                )}
-                <AccountabilityNotes items={forTarget(bill, "amendment", [a.id])} />
-                {a.amendment_text && bill.full_text && (
-                  <AmendmentDiff baseText={bill.full_text} amendedText={a.amendment_text} />
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <BillTextProvider text={bill.full_text ?? ""}>
+        {bill.amendments.length > 0 && (
+          <section className="mt-4">
+            <h2 className="text-sm font-semibold text-ledger-900">{t("bill.amendments")}</h2>
+            <ul className="mt-1 space-y-1 text-sm text-slate-700">
+              {bill.amendments.map((a) => (
+                <li key={a.id} id={`amendment-${a.id}`} className="scroll-mt-4">
+                  {t("bill.amendment.filed", { label: a.label || t("bill.amendment.default"), date: a.date })}
+                  {a.chamber && t("bill.amendment.inChamber", { chamber: a.chamber })}
+                  {a.sponsor && t("bill.amendment.offeredBy", { sponsor: a.sponsor })}
+                  {a.adopted ? t("bill.amendment.adopted") : t("bill.amendment.notAdopted")}
+                  {a.description && (
+                    <span className="text-slate-500">{t("bill.amendment.description", { description: a.description })}</span>
+                  )}
+                  {a.last_action && (
+                    <span className="text-slate-500">{t("bill.amendment.lastAction", { action: a.last_action })}</span>
+                  )}
+                  <AccountabilityNotes items={forTarget(bill, "amendment", [a.id])} />
+                  {a.amendment_text && bill.full_text && (
+                    <AmendmentDiff amendedText={a.amendment_text} />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </BillTextProvider>
 
       <CorrectionsSection bill={bill} />
 

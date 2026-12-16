@@ -4,11 +4,12 @@ import { useState } from "react";
 import { diffWordsWithSpace } from "diff";
 import { t } from "@/lib/i18n";
 import { lawAsAmended } from "@/lib/changeMarkers";
+import { useBillText } from "@/components/BillText";
 
 /** Word-level diff between the bill's stored full text and one amendment's
  *  document text -- added text highlighted, removed text struck through.
  *
- *  CAVEAT: `baseText` is the bill's *current* stored full_text, not a
+ *  CAVEAT: the base text is the bill's *current* stored full_text, not a
  *  snapshot of the bill as it stood immediately before this specific
  *  amendment. LegiScan doesn't expose per-amendment "before" text, and
  *  building true version history would mean storing a full_text snapshot
@@ -19,7 +20,9 @@ import { lawAsAmended } from "@/lib/changeMarkers";
  *  headline case this exists for (a "gutting amendment" that replaces a
  *  bill's substance wholesale), not a full version history.
  */
-export default function AmendmentDiff({ baseText, amendedText }: { baseText: string; amendedText: string }) {
+export default function AmendmentDiff({ amendedText }: { amendedText: string }) {
+  // The base text comes from BillTextProvider, never as a prop: see BillText.tsx.
+  const baseText = useBillText();
   const [expanded, setExpanded] = useState(false);
   // Both texts can carry the bill's own inline `[deleted: …]`/`[added: …]`
   // markers. Diff the law as each version would read it, so the markers'
