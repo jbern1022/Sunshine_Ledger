@@ -39,6 +39,9 @@ export const en = {
   "freshness.failed":
     "We couldn't check how recently the data was updated, so these bills may be out of date · {link}",
   "freshness.stale": "Not updated on schedule: {sources}. Some bills may be out of date · {link}",
+  "freshness.group": "City and county records from {count} places haven't updated since {date}. Some bills there may be out of date.",
+  "freshness.legistarRefused": "The records system they use, Legistar, has been refusing our requests.",
+  "freshness.which": "Which places",
   "freshness.neverChecked":
     "At least one source has no recorded update yet, so some bills may be missing or out of date · {link}",
   "freshness.ok": "State and local bills are checked nightly · last checked {date} · {link}",

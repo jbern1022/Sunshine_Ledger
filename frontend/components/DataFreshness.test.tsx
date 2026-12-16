@@ -54,4 +54,28 @@ describe("DataFreshness", () => {
     expect(await screen.findByText(/no recorded update yet/)).toBeInTheDocument();
     expect(screen.queryByText(/last checked/)).not.toBeInTheDocument();
   });
+
+  const down = (n: number, at = "2026-12-06T04:00:00Z") =>
+    Array.from({ length: n }, (_, i) => ({ ...nightly(`legistar_c${i}`, `City ${i} (Legistar)`, true), last_checked_at: at }));
+
+  it("sums up the Legistar outage in one sentence, with the reason and the names folded away", async () => {
+    vi.mocked(api.fetchSourceStatus).mockResolvedValueOnce([nightly("legiscan", "Florida Legislature"), ...down(3)]);
+    render(<DataFreshness />);
+    expect(await screen.findByText(/City and county records from 3 places haven't updated since Dec 5/)).toBeInTheDocument();
+    expect(screen.getByText(/has been refusing our requests/)).toBeInTheDocument();
+    expect(screen.getByText("City 2 (Legistar)")).not.toBeVisible();
+  });
+
+  it("gives no reason for a later, unrelated Legistar failure", async () => {
+    vi.mocked(api.fetchSourceStatus).mockResolvedValueOnce(down(2, "2027-03-01T04:00:00Z"));
+    render(<DataFreshness />);
+    expect(await screen.findByText(/from 2 places haven't updated since/)).toBeInTheDocument();
+    expect(screen.queryByText(/refusing our requests/)).not.toBeInTheDocument();
+  });
+
+  it("still names other stale sources beside the group", async () => {
+    vi.mocked(api.fetchSourceStatus).mockResolvedValueOnce([nightly("iqm2_miami", "City of Miami (iQM2)", true), ...down(2)]);
+    render(<DataFreshness />);
+    expect(await screen.findByText(/Not updated on schedule: City of Miami \(iQM2\)/)).toBeInTheDocument();
+  });
 });
