@@ -1,6 +1,7 @@
 # Bill Says / Interpretation / Expected Effect — design
 
 > **Note (2026-12-17):** Bernal Labs was renamed to Bernal Field Works. This record keeps the name used when it was written.
+
 **Date:** 2026-09-23
 **Todoist:** `6hX5mHjFXJQ4R3pp` (P2)
 **Governing docs (Notion):** Bernal Labs Trust & Accountability Doctrine; Sunshine Ledger — Evidence & Source Hierarchy (Record, Interpretation, Expected Effect evidence; evidence state vs review state); Corrections & Historical Integrity.
