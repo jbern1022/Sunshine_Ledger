@@ -8,6 +8,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.bill_layers_admin import review_state
+from app.pipeline.bill_layers_text import is_bare_definition
 from app.auth import require_admin
 from app.federal.policy import eligible_for_generation
 from app.db import get_db
@@ -465,10 +466,17 @@ _ORIGIN_ORDER = {"bill_text": 0, "legislative_staff": 1, "sunshine_ledger_ai": 2
 
 def _layer_version_out(row: BillLayer) -> LayerVersionOut:
     status, reviewed_at = review_state(row)
+    items, evidence_state, scope_note = row.items, row.evidence_state, row.scope_note
+    if row.layer == "who_it_affects":
+        # Stored rows predate the extraction guard; the rows are left as they are.
+        items = [i for i in row.items if not is_bare_definition(i)]
+        if row.items and not items:
+            evidence_state = "insufficient_evidence"
+            scope_note = "Only definitions of terms were found, so no affected group is named."
     return LayerVersionOut(
-        id=row.id, version=row.version, evidence_state=row.evidence_state,
-        review_status=status, reviewed_at=reviewed_at, scope_note=row.scope_note,
-        items=[LayerItemOut(**i) for i in row.items], generated_by=row.generated_by,
+        id=row.id, version=row.version, evidence_state=evidence_state,
+        review_status=status, reviewed_at=reviewed_at, scope_note=scope_note,
+        items=[LayerItemOut(**i) for i in items], generated_by=row.generated_by,
         method_version=row.method_version, created_at=row.created_at, superseded_at=row.superseded_at,
         sources=[SourceOut.model_validate(link.source) for link in row.source_links],
     )

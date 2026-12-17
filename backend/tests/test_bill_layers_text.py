@@ -1,4 +1,6 @@
+import pytest
 from app.pipeline.bill_layers_text import (
+    is_bare_definition,
     bill_section_numbers,
     extract_effect_section,
     extract_fiscal_section,
@@ -837,3 +839,25 @@ def test_single_and_double_quotes_match_and_the_bills_are_published():
     text = 'Section 1. renter households for the category entitled "0-120 percent AMI." and the county\'s count.'
     kept, _ = verify_quotes([{"quote": "renter households for the category entitled '0-120 percent AMI.' and the county's count."}], text)
     assert kept[0]["quote"] == 'renter households for the category entitled "0-120 percent AMI." and the county\'s count.'
+
+
+@pytest.mark.parametrize("quote", [
+    '"Machine learning system" means an artificial intelligence system that can learn.',
+    '(48) "Spacing" means the distance between sprinklers or other emitters.',
+    '220.197 Resilient building tax credit program.— (1) As used in this section, the term "resilient building" means any of the following',
+    '“Radio-over-Internet Protocol (RoIP) Gateway” system means hardware or software.',
+    '(a) "Citrus" has the same meaning as provided in s. 581.011',
+])
+def test_a_definition_filed_under_anyone_is_not_an_affected_group(quote):
+    assert is_bare_definition({"group": "Anyone", "quote": quote})
+
+
+@pytest.mark.parametrize("group,quote", [
+    ("Anyone", "It is unlawful to possess a skimming device."),
+    ("Anyone", 'A person who sells a product labeled "organic" which includes additives commits a misdemeanor.'),
+    ("Anyone", 'A person may not use the term "nurse" unless licensed, which means certified.'),
+    ("Carriers", '"Carrier" means an insurer that must keep records.'),
+    ("Anyone", None),
+])
+def test_rules_and_named_groups_are_kept(group, quote):
+    assert not is_bare_definition({"group": group, "quote": quote})

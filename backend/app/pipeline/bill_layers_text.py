@@ -123,6 +123,29 @@ def law_as_amended(text: str) -> str:
     return _DOUBLE_SPACE.sub(" ", text)
 
 
+GENERIC_GROUP = re.compile(r"^(?:anyone|any\s+person|persons?|people|everyone|individuals?)$", re.IGNORECASE)
+# A quoted term followed by "means"/"includes", with no rule wording before
+# the term: '(48) "Spacing" means ...', 'As used in this section, the term
+# "resilient building" means ...'.
+_DEFINITION_QUOTE = re.compile(
+    r"^(?:(?!\b(?:shall|must|may|unlawful|commits|prohibited)\b)[^\"\u201c\u201d]){0,200}?"
+    r"[\"\u201c][^\"\u201c\u201d]{1,80}[\"\u201d]"
+    r"(?:\s*(?:,|or|and)\s*[\"\u201c][^\"\u201c\u201d]{1,80}[\"\u201d])*"  # '"Person" or "entity"'
+    r"(?:\s*,[^.,]{0,80},)?(?:\s+(?:system|gateway))?"
+    r"\s+(?:means?|includes|has\s+the\s+same\s+meaning)\b",
+    re.IGNORECASE,
+)
+
+
+def is_bare_definition(item: dict) -> bool:
+    """A definition filed under the catch-all group. It says what a word
+    means, not who is affected (Gate 5, H.B. 527: three of them under
+    "Anyone"). A definition tied to a named group is kept."""
+    if not GENERIC_GROUP.match(str(item.get("group") or "").strip()):
+        return False
+    return bool(_DEFINITION_QUOTE.search(str(item.get("quote") or "")))
+
+
 def _is_substantive_quote(quote: str) -> bool:
     """False for a quote that carries no substance on its own: anything
     that trails off with a colon, a "393.063 Definitions.—" lead-in (even

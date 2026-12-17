@@ -93,3 +93,36 @@ def test_who_it_affects_block_carries_group_conditions_and_exceptions(client, db
     item = block["current"]["items"][0]
     assert (item["group"], item["change_kind"]) == ("Landlords", "obligation")
     assert item["exceptions"] == [{"text": "Fewer than 3 units", "quote": "does not apply ..."}]
+
+
+def _who(db, entity, items):
+    db.add(BillLayer(
+        bill_entity_id=entity.id, layer="who_it_affects", origin="sunshine_ledger_ai", version=1,
+        evidence_state="supported", scope_note="Bill text", items=items,
+        generated_by="llm:test", method_version="who_it_affects/sunshine_ledger_ai/1", input_hash="d1",
+    ))
+    db.commit()
+
+
+def _item(group, quote):
+    return {"text": "t", "group": group, "change_kind": "other", "quote": quote, "section_ref": "Section 1",
+            "conditions": [], "exceptions": [], "assumptions": [], "affected_groups": [group]}
+
+
+DEFINITION = '"Machine learning system" means a system that can learn.'
+
+
+def test_definitions_filed_under_anyone_are_not_served(client, db_session, bill_factory):
+    entity = bill_factory()
+    _who(db_session, entity, [_item("Anyone", DEFINITION), _item("Carriers", "A carrier shall keep records.")])
+    [block] = client.get(f"/bills/{entity.id}").json()["layers"]["who_it_affects"]
+    assert [i["group"] for i in block["current"]["items"]] == ["Carriers"]
+
+
+def test_a_block_holding_only_definitions_says_so(client, db_session, bill_factory):
+    entity = bill_factory()
+    _who(db_session, entity, [_item("Anyone", DEFINITION)])
+    [block] = client.get(f"/bills/{entity.id}").json()["layers"]["who_it_affects"]
+    assert block["current"]["items"] == []
+    assert block["current"]["evidence_state"] == "insufficient_evidence"
+    assert "definitions" in block["current"]["scope_note"]

@@ -25,6 +25,8 @@ import re
 from dataclasses import dataclass, field
 
 from app.pipeline.bill_layers_text import (
+    GENERIC_GROUP,
+    is_bare_definition,
     elide_boundary_descriptions,
     applicability_exclusions,
     change_regions,
@@ -875,7 +877,6 @@ def _merge_parallel(entries: list[dict]) -> tuple[list[dict], list[dict]]:
 # F4 (HB 1389 re-validation): the group must be who the quote names. 760.35(4)
 # "If the court finds ... it must issue an order" came back as "Person";
 # 760.26 "It is unlawful to discriminate in land use decisions" as "Landlord".
-_GENERIC_GROUP = re.compile(r"^(?:anyone|any\s+person|persons?|people|everyone|individuals?)$", re.IGNORECASE)
 _ANYONE_QUOTE = re.compile(
     r"^\W*(?:it\s+is\s+unlawful|(?:a|any|no)\s+person\b|anyone|whoever|every\s+person)", re.IGNORECASE
 )
@@ -996,7 +997,7 @@ def _grounded_group(group: str, quote: str, window: str) -> str | None:
     sentence = _sentence_around(quote, window)
     sentence = re.sub(r"^Section\s+\d+\.\s*", "", sentence)
     subject = _quote_subject(sentence)
-    if _GENERIC_GROUP.match(group.strip()):
+    if GENERIC_GROUP.match(group.strip()):
         return _noun_list_group(quote) or subject or group
     head = _head_noun(group)
     if head and _singular(head)[:5] in _stems(sentence):
@@ -1133,7 +1134,7 @@ def _filter_entries(raw: list[dict], window: str) -> tuple[list[dict], list[dict
             continue
         quote = verified[0]["quote"]
         grounded = _grounded_group(group, quote, window)
-        if grounded is None:
+        if grounded is None or is_bare_definition({"group": grounded, "quote": quote}):
             dropped.append(r)
             continue
         relabeled = grounded != group
