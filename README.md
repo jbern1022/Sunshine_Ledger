@@ -1,6 +1,6 @@
 # Sunshine Ledger
 
-A Bernal Labs project. Florida state and local bill tracker: plain-language
+A Bernal Field Works project. Florida state and local bill tracker: plain-language
 "what it does" / "who it affects" summaries, county/city-level impact
 mapping, and hidden-by-default expandable source citations.
 

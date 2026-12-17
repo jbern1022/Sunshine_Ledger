@@ -13,7 +13,7 @@ export default function PrivacyPage() {
       <p className="text-sm text-slate-500">Last updated September 2026.</p>
 
       <p className="mt-6 text-sm leading-relaxed text-slate-700">
-        Sunshine Ledger is a Bernal Labs project that tracks Florida state and local
+        Sunshine Ledger is a Bernal Field Works project that tracks Florida state and local
         legislation and summarizes it in plain language. This page explains what
         happens with your data when you use the site. It&apos;s written in plain language
         on purpose — Sunshine Ledger doesn&apos;t have a legal team, and this page hasn&apos;t

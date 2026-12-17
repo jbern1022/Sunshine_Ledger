@@ -27,7 +27,7 @@ export const en = {
   "person.reasonSource": "Source for the reason",
 
   "footer.about":
-    "Bernal Labs · Sunshine Ledger MVP. Bill data from LegiScan (Florida) and each city's own legislative records system. Every claim links to a source. Informational only, not legal advice.",
+    "Bernal Field Works · Sunshine Ledger MVP. Bill data from LegiScan (Florida) and each city's own legislative records system. Every claim links to a source. Informational only, not legal advice.",
   "footer.how": "How this works",
   "footer.corrections": "Corrections",
   "footer.rss": "RSS",
