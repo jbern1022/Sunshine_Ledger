@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-23
 **Todoist:** `6hX5mHjFXJQ4R3pp` (P2)
-**Governing docs (Notion):** Bernal Labs Trust & Accountability Doctrine; Sunshine Ledger — Evidence & Source Hierarchy (Record, Interpretation, Expected Effect evidence; evidence state vs review state); Corrections & Historical Integrity.
+**Governing docs (Notion):** Bernal Field Works Trust & Accountability Doctrine; Sunshine Ledger — Evidence & Source Hierarchy (Record, Interpretation, Expected Effect evidence; evidence state vs review state); Corrections & Historical Integrity.
 **Related open tasks:** evidence taxonomy `6hWgXrhpwQ75fJQp`, append-only corrections `6hWgXrmHJPmhfhQp`. This spec implements the subset of both that this feature needs, using the doctrine's field names so those tasks can extend it.
 
 ## Goal

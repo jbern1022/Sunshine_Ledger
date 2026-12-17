@@ -36,7 +36,7 @@ infra)". Roadmap Phase 2.
 3. **Privacy line:** the Impact Lens promise says answers never leave the browser. Confirm
    accounts never store them, and that watchlists are the only server-side state.
 4. **Public launch gating:** require a privacy policy and account-deletion flow first?
-   (Counsel review is already a gate for the other Bernal Labs product.)
+   (Counsel review is already a gate for the other Bernal Field Works product.)
 5. **Abuse and cost:** registration rate limits, email verification or not, and whether
    to cap watchlist sizes.
 6. **Where the secret lives:** session signing and any pepper need a secret; confirm it

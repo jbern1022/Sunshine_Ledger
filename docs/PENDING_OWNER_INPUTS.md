@@ -44,7 +44,7 @@ Order is by how soon it matters.
 
 ## 4. People, not code
 
-Legal reviews (Phase 3 checkpoint, accounts and official-following, the other Bernal Labs reviews), reviewer
+Legal reviews (Phase 3 checkpoint, accounts and official-following, the other Bernal Field Works reviews), reviewer
 assignments, governance ownership, resident and journalist interviews, the validation research cases for the
 accountability methodology (need your framework and review), news-analysis reviewers and thresholds (a pilot
 of about 30 articles first).

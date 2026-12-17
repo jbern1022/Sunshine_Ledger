@@ -51,7 +51,7 @@ def load_sample_boundaries(db: Session, *, replace: bool = True) -> int:
             SpatialContext(
                 scope_type=props["scope_type"],
                 scope_name=props["scope_name"],
-                geom_source="Bernal Labs approximate placeholder (not survey-accurate)",
+                geom_source="Bernal Field Works approximate placeholder (not survey-accurate)",
                 geom=from_shape(geom, srid=4326),
             )
         )
