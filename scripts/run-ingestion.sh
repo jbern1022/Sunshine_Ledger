@@ -155,7 +155,16 @@ step "LegiScan usage check" docker exec "$CONTAINER" python -m app.pipeline.usag
 
 # Every client marked nightly in CLIENT_JURISDICTIONS (legistar.py): adding a
 # Legistar city is one registry entry, not an edit here.
-net_step "Legistar (nightly cities)" docker exec "$CONTAINER" python -m app.pipeline.legistar --nightly --limit 200
+# Paused while webapi.legistar.com refuses every request (403 since 2026-12-07),
+# so that the run's up/down ping can report other failures again. To pause:
+# `touch` the file below. To resume: delete it. Not a way around the block:
+# nothing is requested while paused.
+LEGISTAR_PAUSE_FILE="${LEGISTAR_PAUSE_FILE:-$HOME/scripts/legistar.paused}"
+if [ -e "$LEGISTAR_PAUSE_FILE" ]; then
+    echo "[$(date)] SKIPPED: Legistar (nightly cities) is paused ($LEGISTAR_PAUSE_FILE)"
+else
+    net_step "Legistar (nightly cities)" docker exec "$CONTAINER" python -m app.pipeline.legistar --nightly --limit 200
+fi
 
 # Legislation text for city/county items, newest first. Capped so a first run
 # on a new city can't run long; items with no usable attachment are re-checked
