@@ -38,8 +38,9 @@ or promised.** Final packaging waits for the step 3 and 4 pilot evidence.
 | 6 | Methodology, data freshness, source list | Free | Free | Free | built | |
 | 7 | Reader account (email, password hash, delete account) | n/a | Pilot | Pilot | auth task `6hWPfQj65r54vP8G` | Needed for anything saved on the server; open decision on sign-in method |
 | 8 | Saved watchlists (bills, officials, topics) | **Free** (account needed to save) | Free | Free | accounts | **Decided free 2026-11-10.** Officials stay held for the scoped legal review |
-| 9 | Alerts on watchlist changes (email or push) | no | Pilot | Pilot | outbound email, accounts | Blocked on email infrastructure; idempotent, unsubscribe required |
-| 10 | Change digests (daily or weekly summary of watched items) | no | Pilot | Pilot | alerts | Monitoring convenience |
+| 9 | Alerts on watchlist changes (email or push), other than 9a | no | Pilot | Pilot | outbound email, accounts | Blocked on email infrastructure; idempotent, unsubscribe required |
+| 9a | Hearing and public-comment deadline alerts | **Free** (sign-up needed to receive them) | Free | Free | outbound email, accounts | **Decided free 2026-12-21.** Same delivery rules as 9: idempotent, unsubscribe required |
+| 10 | Change digests (daily or weekly summary of watched items) | no | Pilot | Pilot | alerts | Monitoring convenience. Hearing and comment deadlines are never held back for a digest (9a) |
 | 11 | Saved searches and filters | no | Pilot | Pilot | accounts | Shareable URLs for filters are free (built or planned) |
 | 12 | Private notes on a bill or item | no | Pilot | Pilot | accounts | Kept apart from public evidence (principle 5) |
 | 13 | Evidence export: cited, reproducible record of one bill, claim or case (PDF or Markdown) | no | Pilot | Pilot | end-to-end accountability record, source-rights check | Must carry sources, retrieval dates, version and corrections; format chosen from pilot |
@@ -60,7 +61,8 @@ or promised.** Final packaging waits for the step 3 and 4 pilot evidence.
 
 - When a grant ends, the account keeps working as a free reader account.
 - Saved items are never deleted because a grant ended: watchlists and notes stay readable; new alerts,
-  digests and exports stop; a user can export their own saved data once, free, at any time.
+  digests and exports stop, except hearing and comment-deadline alerts (9a), which stay free; a user
+  can export their own saved data once, free, at any time.
 - Notice: at least 30 days before any change to what is free, by email and on the account page. (Proposal.)
 - Public pages, sources and corrections are identical before and after.
 
