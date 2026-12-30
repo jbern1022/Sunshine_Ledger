@@ -59,6 +59,17 @@ def test_classify_drops_unrecognized_slugs():
     assert result == ["housing"]
 
 
+@pytest.mark.parametrize("variant", ["zoning_land_use", "zoning", "land_use", "planning_zoning", "Land_Use "])
+def test_classify_maps_zoning_variants_to_one_topic(variant):
+    client = FakeOllamaClient(f'["{variant}", "zoning"]')
+    assert classify_local_bill_topics("Rezoning application", "desc", client=client) == ["zoning_land_use"]
+
+
+def test_classify_does_not_guess_at_unlisted_zoning_slugs():
+    client = FakeOllamaClient('["school_zoning_budget", "housing"]')
+    assert classify_local_bill_topics("A Bill", "desc", client=client) == ["housing"]
+
+
 def test_classify_dedupes():
     client = FakeOllamaClient('["housing", "housing"]')
     assert classify_local_bill_topics("A Bill", "desc", client=client) == ["housing"]
@@ -184,15 +195,15 @@ def test_unknown_slugs_are_quarantined_with_provenance_not_added_to_the_taxonomy
     from app.models import TagQuarantine
 
     entity = bill_factory()
-    client = FakeOllamaClient('["housing", "zoning", "Zoning", "events"]')
+    client = FakeOllamaClient('["housing", "stadium_naming", "Zoning", "events"]')
 
     tag_local_bill(db_session, entity.id, title="Rezone Main St", description="d", client=client)
 
     rows = db_session.query(TagQuarantine).filter(TagQuarantine.bill_entity_id == entity.id).all()
-    assert sorted(r.proposed_slug for r in rows) == ["events", "zoning"]  # case-folded, deduped
+    assert sorted(r.proposed_slug for r in rows) == ["events", "stadium_naming"]  # case-folded, deduped
     assert {r.status for r in rows} == {"pending"}
     assert rows[0].bill_title == "Rezone Main St" and rows[0].tag_source == "ollama"
-    assert db_session.query(Tag).filter(Tag.slug == "zoning").count() == 0
+    assert db_session.query(Tag).filter(Tag.slug == "stadium_naming").count() == 0
     assert _tags(db_session, entity) == [("housing", True)]
 
 
@@ -200,7 +211,7 @@ def test_quarantine_is_not_duplicated_on_a_reclassification(db_session, bill_fac
     from app.models import TagQuarantine
 
     entity = bill_factory()
-    client = FakeOllamaClient('["housing", "zoning"]')
+    client = FakeOllamaClient('["housing", "stadium_naming"]')
     tag_local_bill(db_session, entity.id, title="A", description="one", client=client)
     tag_local_bill(db_session, entity.id, title="A", description="two", client=client)  # amended
 
@@ -232,7 +243,7 @@ def test_an_answer_with_nothing_valid_gets_governance_and_is_marked_empty(db_ses
     db_session.commit()
     entity = bill_factory()
 
-    tag_local_bill(db_session, entity.id, title="A", description="d", client=FakeOllamaClient('["zoning"]'))
+    tag_local_bill(db_session, entity.id, title="A", description="d", client=FakeOllamaClient('["stadium_naming"]'))
 
     assert _tags(db_session, entity) == [("governance", True)]
     assert db_session.query(BillTagRun).filter(BillTagRun.bill_entity_id == entity.id).one().outcome == "empty"
@@ -283,14 +294,14 @@ def test_tag_quarantine_review_records_a_disposition_for_every_pending_row(db_se
 
     for _ in range(2):
         tag_local_bill(db_session, bill_factory().id, title="Rezone", description="d",
-                       client=FakeOllamaClient('["housing", "zoning"]'))
+                       client=FakeOllamaClient('["housing", "stadium_naming"]'))
 
-    assert pending_summary(db_session)[0][:2] == ("zoning", 2)
-    assert resolve(db_session, "zoning", "mapped", reviewer="JB", tag_slug="housing", note="same thing") == 2
+    assert pending_summary(db_session)[0][:2] == ("stadium_naming", 2)
+    assert resolve(db_session, "stadium_naming", "mapped", reviewer="JB", tag_slug="housing", note="same thing") == 2
 
     rows = db_session.query(TagQuarantine).all()
     assert {r.status for r in rows} == {"mapped"} and {r.reviewer for r in rows} == {"JB"}
     assert {r.mapped_tag_id for r in rows} == {housing_tag.id}
     assert pending_summary(db_session) == []
     with pytest.raises(ValueError):
-        resolve(db_session, "zoning", "mapped", reviewer="JB")  # mapped needs --tag
+        resolve(db_session, "stadium_naming", "mapped", reviewer="JB")  # mapped needs --tag

@@ -70,6 +70,19 @@ def _extract_json_array(text: str) -> list | None:
     return parsed if isinstance(parsed, list) else None
 
 
+# Near-miss names the model uses for an allowlisted topic. Exact matches only:
+# a new variant is quarantined and reviewed before it is added here, so a slug
+# that merely contains "zoning" can't be mapped without a person looking at it.
+SLUG_ALIASES: dict[str, str] = {
+    "zoning": "zoning_land_use",
+    "land_use": "zoning_land_use",
+    "planning_zoning": "zoning_land_use",
+    "zoning_planning": "zoning_land_use",
+    "zoning_and_land_use": "zoning_land_use",
+    "land_use_zoning": "zoning_land_use",
+}
+
+
 @dataclass
 class Classification:
     """What the model said, kept apart from what the pipeline does about it.
@@ -111,6 +124,7 @@ def classify_local_bill_topics_detailed(
         if not isinstance(item, str):
             continue
         slug = item.strip().lower()
+        slug = SLUG_ALIASES.get(slug, slug)
         if slug in VALID_SLUGS:
             if slug not in slugs:
                 slugs.append(slug)

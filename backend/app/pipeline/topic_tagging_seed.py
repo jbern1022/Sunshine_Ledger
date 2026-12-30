@@ -1,4 +1,4 @@
-"""Seed the 13 badge Tags and a first-pass curated SubjectMapping table.
+"""Seed the 14 badge Tags and a first-pass curated SubjectMapping table.
 
 The mapping rows below are a DRAFT (documented 2026-09-15) built from
 general knowledge of typical FL Subject Index terminology, NOT a live
@@ -26,6 +26,7 @@ TAGS: list[tuple[str, str]] = [
     ("infrastructure_transportation", "Infrastructure/Transportation"),
     ("education", "Education"),
     ("healthcare", "Healthcare"),
+    ("zoning_land_use", "Zoning/Land Use"),
     ("environment", "Environment"),
     ("public_safety_criminal_justice", "Public Safety/Criminal Justice"),
     ("taxes_budget", "Taxes/Budget"),
