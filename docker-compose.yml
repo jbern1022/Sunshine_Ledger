@@ -1,0 +1,99 @@
+# Host ports bind to 127.0.0.1 by default. Production traffic reaches the
+# frontend and backend through the Cloudflare tunnel over the compose network
+# (http://frontend:3000, http://backend:8000), so on docker-host these ports
+# only serve the host itself, and the database is not reachable from the LAN.
+# Set BIND_ADDRESS=0.0.0.0 to expose them deliberately.
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sunshine}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sunshine_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:-sunshine_ledger}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sunshine} -d ${POSTGRES_DB:-sunshine_ledger}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://sunshine:sunshine_dev_only@db:5432/sunshine_ledger}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8010}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      # Promise snapshots (raw pages, stored by content hash). Survives
+      # rebuilds; back up with the database dumps.
+      - snapshots:/data/snapshots
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8010}
+      # Daily activity totals (docs/USAGE_COUNTS_DESIGN.md): build-time switch, off unless set to "true".
+      NEXT_PUBLIC_USAGE_COUNTS_ENABLED: ${NEXT_PUBLIC_USAGE_COUNTS_ENABLED:-false}
+      # Server-side rendering talks to the API directly over the compose
+      # network. Using the public hostname would send each server render out
+      # through the tunnel and back in for no reason.
+      INTERNAL_API_URL: ${INTERNAL_API_URL:-http://backend:8000}
+      DEV_ORIGIN_HOST: ${DEV_ORIGIN_HOST:-}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-3010}:3000"
+    depends_on:
+      - backend
+    # A real production build, not the dev server -- NEXT_PUBLIC_* vars are
+    # inlined at build time, so building here (not baked into the image)
+    # keeps them driven by the runtime environment like everything else.
+    command: sh -c "npm run build && npm run start"
+    # Memory cap (2026-12-15): next-server was OOM-killed at 3-4 GB five times in a week, and the kernel's
+    # host-wide OOM killer also took out unrelated processes (uvicorn). With a cap the kill stays inside this
+    # container. `next build` here peaks near 2 GB (measured), runtime is ~150 MB, so 3 GB leaves headroom for
+    # the build; do not lower it without re-measuring. memswap_limit equal to mem_limit stops it swapping instead.
+    # Alerts: SunshineFrontendMemoryHigh / ContainerNearMemoryLimit (monitoring/rules/container-memory.yml).
+    mem_limit: 3g
+    memswap_limit: 3g
+
+  # Two replicas of the same tunnel (same token) register as separate
+  # connectors with Cloudflare's edge, which load-balances/fails over
+  # between them automatically -- one container dying doesn't take the
+  # public site down with it.
+  # The Cloudflare tunnel only starts with `--profile tunnel`, which
+  # scripts/deploy.sh passes. A plain `docker compose up` on a laptop whose
+  # .env holds the real token would otherwise register that laptop as a
+  # connector for the production hostnames and Cloudflare would split public
+  # traffic between it and production -- part of the 2026-09-20 outage.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - frontend
+      - backend
+
+  cloudflared2:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - frontend
+      - backend
+
+volumes:
+  db_data:
+  snapshots:
